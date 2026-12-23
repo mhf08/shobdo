@@ -1,0 +1,740 @@
+//! Connects Windows' text system (TSF) to [`Session`].
+//!
+//! One word is one TSF composition. It ends when the user finishes it, and also
+//! whenever the caret, the focus or the app moves away from it. After that no
+//! key can change it, which is what keeps words from mixing.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use session::{Effect, Key, Session};
+use settings::Choices;
+use windows::core::{implement, ComObject, IUnknown, IUnknownImpl, Interface, Ref, Result, BOOL, BSTR, GUID};
+use windows::Win32::Foundation::*;
+use windows::Win32::Graphics::Gdi::ClientToScreen;
+use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_INPROC_SERVER};
+use windows::Win32::System::Variant::VARIANT;
+use windows::Win32::UI::TextServices::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+use crate::keys::{self, Modifiers};
+use crate::list_window::ListWindow;
+use crate::{guard, GUID_TYPING};
+
+/// The composition of the word being typed.
+#[derive(Clone)]
+struct Word {
+    id: u32,
+    context: ITfContext,
+    composition: ITfComposition,
+    edit_sink: u32,
+    layout_sink: Option<u32>,
+    like_notepad: bool,
+}
+
+#[implement(
+    ITfTextInputProcessorEx,
+    ITfThreadMgrEventSink,
+    ITfThreadFocusSink,
+    ITfKeyEventSink,
+    ITfCompositionSink,
+    ITfTextEditSink,
+    ITfTextLayoutSink,
+    ITfDisplayAttributeProvider
+)]
+#[derive(Default)]
+pub struct Service {
+    manager: RefCell<Option<ITfThreadMgr>>,
+    client: Cell<u32>,
+    sinks: RefCell<Vec<u32>>,
+    /// Loaded at the first key, so apps nobody types Bangla in stay small.
+    session: RefCell<Option<Session>>,
+    word: RefCell<Option<Word>>,
+    words_started: Cell<u32>,
+    list: RefCell<Option<Rc<ListWindow>>>,
+    underline: Cell<u32>,
+    /// Read again at the start of each word.
+    choices: Cell<Choices>,
+    /// The user's own words as last read, to see whether they changed.
+    own_words: RefCell<Vec<u8>>,
+    /// Tests send keys straight to us: Windows accepts a key sink only from an
+    /// installed keyboard.
+    keys_sent_directly: bool,
+}
+
+impl Service {
+    pub fn for_tests() -> Self {
+        Service { keys_sent_directly: true, ..Default::default() }
+    }
+}
+
+type Edit = Box<dyn FnOnce(u32) -> Result<()>>;
+
+#[implement(ITfEditSession)]
+struct EditSession(Cell<Option<Edit>>);
+
+impl ITfEditSession_Impl for EditSession_Impl {
+    fn DoEditSession(&self, ec: u32) -> Result<()> {
+        match self.0.take() {
+            Some(edit) => guard(|| edit(ec)).unwrap_or_else(|| Err(E_FAIL.into())),
+            None => Ok(()),
+        }
+    }
+}
+
+// ---- Words ----------------------------------------------------------------
+
+impl Service_Impl {
+    fn current(&self) -> Option<Word> {
+        self.word.borrow().clone()
+    }
+
+    fn with_session<T>(&self, f: impl FnOnce(&mut Session) -> T) -> T {
+        f(self.session.borrow_mut().get_or_insert_with(Session::default))
+    }
+
+    fn forget_letters(&self) {
+        if let Some(session) = self.session.borrow_mut().as_mut() {
+            session.end();
+        }
+    }
+
+    /// Runs `f` with a lock on the document: now if possible, else soon.
+    fn edit(&self, context: &ITfContext, access: TF_CONTEXT_EDIT_CONTEXT_FLAGS, f: impl FnOnce(&Service_Impl, u32) -> Result<()> + 'static) -> Result<()> {
+        let me: ComObject<Service> = self.to_object();
+        let request: ITfEditSession = EditSession(Cell::new(Some(Box::new(move |ec| f(&me, ec))))).into();
+        let client = self.client.get();
+        unsafe {
+            match context.RequestEditSession(client, &request, TF_ES_SYNC | access) {
+                Ok(result) if result != TF_E_SYNCHRONOUS => result.ok(),
+                // The closure has not run yet, so the same request can be queued.
+                _ => context.RequestEditSession(client, &request, TF_ES_ASYNCDONTCARE | access)?.ok(),
+            }
+        }
+    }
+
+    fn wants(&self, context: &ITfContext, key: Key) -> bool {
+        let takes = match self.session.borrow().as_ref() {
+            Some(session) => session.takes(key),
+            None => matches!(key, Key::Text(_) | Key::Digit(_)),
+        };
+        takes && (self.current().is_some() || self.may_type_in(context))
+    }
+
+    /// Returns whether the key was used.
+    fn press(&self, context: &ITfContext, key: Key) -> bool {
+        let used = Rc::new(Cell::new(true));
+        let (result, document) = (used.clone(), context.clone());
+        let done = self.edit(context, TF_ES_READWRITE, move |me, ec| {
+            result.set(me.press_locked(&document, ec, key)?);
+            Ok(())
+        });
+        if done.is_err() {
+            self.finish();
+            return false;
+        }
+        used.get()
+    }
+
+    fn press_locked(&self, context: &ITfContext, ec: u32, key: Key) -> Result<bool> {
+        // Last line of defence: never add a letter to a word the caret has left.
+        if let Some(word) = self.current() {
+            let active = self.with_session(|s| s.is_active());
+            if !active || word.context != *context || !caret_at_end(&word, ec).unwrap_or(true) {
+                self.forget_letters();
+                if word.context == *context {
+                    self.end_word(ec);
+                } else {
+                    self.finish();
+                }
+            }
+        } else {
+            self.forget_letters();
+        }
+        if !self.with_session(|s| s.is_active()) {
+            let key = if self.keys_sent_directly { settings::test_key() } else { settings::KEY.to_owned() };
+            let choices = Choices::load(&key);
+            self.choices.set(choices);
+            self.with_session(|s| s.set_choices(choices.exact_first, choices.number_keys));
+            let own = settings::words::read(&key);
+            if own != *self.own_words.borrow() {
+                let words: Vec<_> = settings::words::parse(&own).into_iter().map(|w| (w.typed, w.bangla)).collect();
+                self.with_session(|s| s.set_own_words(&words));
+                self.own_words.replace(own);
+            }
+        }
+        let effect = self.with_session(|s| s.press(key));
+        if effect == Effect::None {
+            return Ok(false);
+        }
+        self.apply(context, ec, effect)?;
+        Ok(true)
+    }
+
+    fn apply(&self, context: &ITfContext, ec: u32, effect: Effect) -> Result<()> {
+        let result = match effect {
+            Effect::None => Ok(()),
+            Effect::Show(text) => self.show(context, ec, &text),
+            Effect::Commit(None) => {
+                self.end_word(ec);
+                Ok(())
+            }
+            Effect::Commit(Some(text)) => {
+                let shown = self.show(context, ec, &text);
+                self.end_word(ec);
+                shown
+            }
+            Effect::CommitThenShow(text) => {
+                self.end_word(ec);
+                self.show(context, ec, &text)
+            }
+            Effect::Erase => {
+                let shown = self.show(context, ec, "");
+                self.end_word(ec);
+                shown
+            }
+        };
+        if result.is_err() {
+            self.forget_letters();
+            self.end_word(ec);
+        }
+        self.update_list(ec);
+        result
+    }
+
+    /// Puts `text` in the document as the current word.
+    fn show(&self, context: &ITfContext, ec: u32, text: &str) -> Result<()> {
+        let word = match self.current() {
+            Some(word) => word,
+            None => self.start_word(context, ec)?,
+        };
+        let text: Vec<u16> = text.encode_utf16().collect();
+        unsafe {
+            let range = word.composition.GetRange()?;
+            if word.like_notepad {
+                // Without this it draws new letters one by one: ক্‌ষ for ক্ষ.
+                range.SetText(ec, 0, &[])?;
+            }
+            range.SetText(ec, 0, &text)?;
+            if !text.is_empty() && self.underline.get() != 0 && !word.like_notepad {
+                let property = context.GetProperty(&GUID_PROP_ATTRIBUTE)?;
+                // Only the underline is lost if the app refuses this.
+                let _ = property.SetValue(ec, &range, &VARIANT::from(self.underline.get() as i32));
+            }
+            let caret = range.Clone()?;
+            caret.Collapse(ec, TF_ANCHOR_END)?;
+            let mut selection = TF_SELECTION {
+                range: std::mem::ManuallyDrop::new(Some(caret)),
+                style: TF_SELECTIONSTYLE { ase: TF_AE_NONE, fInterimChar: false.into() },
+            };
+            let moved = context.SetSelection(ec, std::slice::from_ref(&selection));
+            std::mem::ManuallyDrop::drop(&mut selection.range);
+            moved
+        }
+    }
+
+    fn start_word(&self, context: &ITfContext, ec: u32) -> Result<Word> {
+        unsafe {
+            let insert: ITfInsertAtSelection = context.cast()?;
+            let range = insert.InsertTextAtSelection(ec, TF_IAS_QUERYONLY, &[])?;
+            let compositions: ITfContextComposition = context.cast()?;
+            let sink: ITfCompositionSink = self.to_interface();
+            let composition = compositions.StartComposition(ec, &range, &sink)?;
+
+            let source: ITfSource = context.cast()?;
+            let me: IUnknown = self.to_interface();
+            let edit_sink = match source.AdviseSink(&ITfTextEditSink::IID, &me) {
+                Ok(cookie) => cookie,
+                Err(e) => {
+                    let _ = composition.EndComposition(ec);
+                    return Err(e);
+                }
+            };
+            let layout_sink = source.AdviseSink(&ITfTextLayoutSink::IID, &me).ok();
+            let id = self.words_started.get().wrapping_add(1);
+            self.words_started.set(id);
+            let like_notepad = is_like_notepads_box(context);
+            let word = Word { id, context: context.clone(), composition, edit_sink, layout_sink, like_notepad };
+            self.word.replace(Some(word.clone()));
+            Ok(word)
+        }
+    }
+
+    /// Makes the current word ordinary text. Never moves the caret: the user
+    /// may already have put it somewhere else.
+    fn end_word(&self, ec: u32) {
+        let Some(word) = self.word.take() else { return };
+        self.hide_list();
+        clear_underline(&word, ec);
+        unsafe {
+            let _ = word.composition.EndComposition(ec);
+        }
+        stop_watching(&word);
+    }
+
+    /// Ends the word from outside an edit session.
+    fn finish(&self) {
+        self.forget_letters();
+        self.hide_list();
+        let Some(word) = self.current() else { return };
+        let _ = self.edit(&word.context.clone(), TF_ES_READWRITE, move |me, ec| {
+            if me.current().is_some_and(|now| now.id == word.id) {
+                me.end_word(ec);
+            }
+            Ok(())
+        });
+    }
+
+    fn pick(&self, index: usize) {
+        let Some(word) = self.current() else { return };
+        let _ = self.edit(&word.context.clone(), TF_ES_READWRITE, move |me, ec| {
+            if me.current().is_some_and(|now| now.id == word.id) {
+                let effect = me.with_session(|s| s.pick(index));
+                me.apply(&word.context, ec, effect)?;
+            }
+            Ok(())
+        });
+    }
+}
+
+fn stop_watching(word: &Word) {
+    if let Ok(source) = word.context.cast::<ITfSource>() {
+        unsafe {
+            let _ = source.UnadviseSink(word.edit_sink);
+            if let Some(cookie) = word.layout_sink {
+                let _ = source.UnadviseSink(cookie);
+            }
+        }
+    }
+}
+
+/// Notepad's text box, which Office also ships, draws an unfinished Bangla word
+/// badly: an underlined one becomes empty boxes, and one that grows is not
+/// joined up. `tests/drawing.rs` shows both.
+fn is_like_notepads_box(context: &ITfContext) -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::GetFocus;
+    unsafe {
+        let window = context.GetActiveView().and_then(|view| view.GetWnd()).unwrap_or_else(|_| GetFocus());
+        class_of(window).starts_with("richeditd2d")
+    }
+}
+
+fn class_of(window: HWND) -> String {
+    let mut class = [0u16; 64];
+    let len = unsafe { GetClassNameW(window, &mut class) } as usize;
+    String::from_utf16_lossy(&class[..len]).to_ascii_lowercase()
+}
+
+fn clear_underline(word: &Word, ec: u32) {
+    unsafe {
+        if let (Ok(range), Ok(property)) = (word.composition.GetRange(), word.context.GetProperty(&GUID_PROP_ATTRIBUTE)) {
+            let _ = property.Clear(ec, &range);
+        }
+    }
+}
+
+fn selection(context: &ITfContext, ec: u32) -> Result<ITfRange> {
+    let mut selection = [TF_SELECTION::default()];
+    let mut count = 0;
+    unsafe {
+        context.GetSelection(ec, TF_DEFAULT_SELECTION, &mut selection, &mut count)?;
+        std::mem::ManuallyDrop::take(&mut selection[0].range).ok_or_else(|| E_FAIL.into())
+    }
+}
+
+fn caret_at_end(word: &Word, ec: u32) -> Result<bool> {
+    let caret = selection(&word.context, ec)?;
+    unsafe {
+        let range = word.composition.GetRange()?;
+        Ok(range.CompareEnd(ec, &caret, TF_ANCHOR_START)? == 0 && range.CompareEnd(ec, &caret, TF_ANCHOR_END)? == 0)
+    }
+}
+
+// ---- Where not to type ----------------------------------------------------
+
+impl Service_Impl {
+    fn may_type_in(&self, context: &ITfContext) -> bool {
+        unsafe {
+            if context.GetStatus().is_ok_and(|s| s.dwDynamicFlags & TF_SD_READONLY != 0) {
+                return false;
+            }
+            for flag in [GUID_COMPARTMENT_KEYBOARD_DISABLED, GUID_COMPARTMENT_EMPTYCONTEXT] {
+                let value = context.cast::<ITfCompartmentMgr>().and_then(|m| m.GetCompartment(&flag)).and_then(|c| c.GetValue());
+                if value.is_ok_and(|v| i32::try_from(&v).is_ok_and(|v| v != 0)) {
+                    return false;
+                }
+            }
+        }
+        if focus_is_password_box() {
+            return false;
+        }
+        let password = Rc::new(Cell::new(false));
+        let (found, document) = (password.clone(), context.clone());
+        let _ = self.edit(context, TF_ES_READ, move |_, ec| {
+            found.set(asks_for_password(&document, ec).unwrap_or(false));
+            Ok(())
+        });
+        !password.get()
+    }
+}
+
+fn focus_is_password_box() -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::GetFocus;
+    unsafe {
+        let focus = GetFocus();
+        class_of(focus).contains("edit") && GetWindowLongW(focus, GWL_STYLE) & ES_PASSWORD != 0
+    }
+}
+
+fn asks_for_password(context: &ITfContext, ec: u32) -> Result<bool> {
+    unsafe {
+        let value = context.GetAppProperty(&GUID_PROP_INPUTSCOPE)?.GetValue(ec, &selection(context, ec)?)?;
+        let scope: ITfInputScope = IUnknown::try_from(&value)?.cast()?;
+        let (mut scopes, mut count) = (std::ptr::null_mut(), 0);
+        scope.GetInputScopes(&mut scopes, &mut count)?;
+        if scopes.is_null() {
+            return Ok(false);
+        }
+        let password = std::slice::from_raw_parts(scopes, count as usize)
+            .iter()
+            .any(|s| [IS_PASSWORD, IS_NUMERIC_PASSWORD, IS_NUMERIC_PIN].contains(s));
+        CoTaskMemFree(Some(scopes as *const _));
+        Ok(password)
+    }
+}
+
+// ---- Suggestion list ------------------------------------------------------
+
+impl Service_Impl {
+    fn hide_list(&self) {
+        let list = self.list.borrow().clone();
+        if let Some(list) = list {
+            list.hide();
+        }
+    }
+
+    fn update_list(&self, ec: u32) {
+        let (rows, page) = self.with_session(|s| (s.rows(), s.page()));
+        let place = self.current().filter(|_| rows.len() > 1).and_then(|word| place_of(&word, ec));
+        let Some(place) = place else { return self.hide_list() };
+        let existing = self.list.borrow().clone();
+        let list = existing.or_else(|| {
+            let me: ComObject<Service> = self.to_object();
+            let list = Rc::new(ListWindow::new(move |index| me.pick(index)).ok()?);
+            self.list.replace(Some(list.clone()));
+            Some(list)
+        });
+        if let Some(list) = list {
+            list.show(rows, page, place, self.choices.get());
+        }
+    }
+}
+
+/// Screen position of the word.
+fn place_of(word: &Word, ec: u32) -> Option<RECT> {
+    unsafe {
+        let mut place = RECT::default();
+        let mut clipped = BOOL::default();
+        let asked = (|| {
+            let range = word.composition.GetRange()?;
+            word.context.GetActiveView()?.GetTextExt(ec, &range, &mut place, &mut clipped)
+        })();
+        if asked.is_ok() && place.bottom > place.top {
+            return Some(place);
+        }
+        // Some apps cannot tell. Use the system caret if there is one.
+        let mut info = GUITHREADINFO { cbSize: size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+        GetGUIThreadInfo(windows::Win32::System::Threading::GetCurrentThreadId(), &mut info).ok()?;
+        if info.hwndCaret.is_invalid() || info.rcCaret.bottom <= info.rcCaret.top {
+            return None;
+        }
+        let r = info.rcCaret;
+        let (mut top, mut bottom) = (POINT { x: r.left, y: r.top }, POINT { x: r.right, y: r.bottom });
+        let _ = ClientToScreen(info.hwndCaret, &mut top);
+        let _ = ClientToScreen(info.hwndCaret, &mut bottom);
+        Some(RECT { left: top.x, top: top.y, right: bottom.x, bottom: bottom.y })
+    }
+}
+
+// ---- Calls from Windows ---------------------------------------------------
+
+impl ITfTextInputProcessor_Impl for Service_Impl {
+    fn Activate(&self, manager: Ref<'_, ITfThreadMgr>, client: u32) -> Result<()> {
+        self.ActivateEx(manager, client, 0)
+    }
+
+    fn Deactivate(&self) -> Result<()> {
+        guard(|| {
+            self.finish();
+            let Some(manager) = self.manager.take() else { return };
+            unsafe {
+                if let Ok(keys) = manager.cast::<ITfKeystrokeMgr>() {
+                    let _ = keys.UnadviseKeyEventSink(self.client.get());
+                }
+                if let Ok(source) = manager.cast::<ITfSource>() {
+                    for cookie in self.sinks.take() {
+                        let _ = source.UnadviseSink(cookie);
+                    }
+                }
+            }
+            // The list holds a reference to us; dropping it breaks the cycle.
+            drop(self.list.take());
+            drop(self.session.take());
+        });
+        Ok(())
+    }
+}
+
+impl ITfTextInputProcessorEx_Impl for Service_Impl {
+    fn ActivateEx(&self, manager: Ref<'_, ITfThreadMgr>, client: u32, _flags: u32) -> Result<()> {
+        let started = guard(|| unsafe {
+            let manager = manager.ok()?;
+            self.manager.replace(Some(manager.clone()));
+            self.client.set(client);
+            // Fails in the few apps without COM; there only the underline is lost.
+            let categories: Result<ITfCategoryMgr> = CoCreateInstance(&CLSID_TF_CategoryMgr, None, CLSCTX_INPROC_SERVER);
+            if let Ok(id) = categories.and_then(|c| c.RegisterGUID(&GUID_TYPING)) {
+                self.underline.set(id);
+            }
+            let source: ITfSource = manager.cast()?;
+            let me: IUnknown = self.to_interface();
+            for sink in [ITfThreadMgrEventSink::IID, ITfThreadFocusSink::IID] {
+                let cookie = source.AdviseSink(&sink, &me)?;
+                self.sinks.borrow_mut().push(cookie);
+            }
+            if self.keys_sent_directly {
+                return Ok(());
+            }
+            let keys: ITfKeyEventSink = self.to_interface();
+            manager.cast::<ITfKeystrokeMgr>()?.AdviseKeyEventSink(client, &keys, true)
+        })
+        .unwrap_or_else(|| Err(E_FAIL.into()));
+        if started.is_err() {
+            let _ = self.Deactivate();
+        }
+        started
+    }
+}
+
+impl ITfKeyEventSink_Impl for Service_Impl {
+    fn OnSetFocus(&self, foreground: BOOL) -> Result<()> {
+        if !foreground.as_bool() {
+            guard(|| self.finish());
+        }
+        Ok(())
+    }
+
+    fn OnTestKeyDown(&self, context: Ref<'_, ITfContext>, key: WPARAM, _: LPARAM) -> Result<BOOL> {
+        let used = guard(|| {
+            let Some(context) = context.as_ref() else { return false };
+            let key = keys::read(key.0 as u16, Modifiers::now());
+            let wants = self.wants(context, key);
+            if !wants && key != Key::Ignore {
+                // The app gets this key, after the word is safely finished.
+                self.finish();
+            }
+            wants
+        });
+        Ok(used.unwrap_or(false).into())
+    }
+
+    fn OnKeyDown(&self, context: Ref<'_, ITfContext>, key: WPARAM, _: LPARAM) -> Result<BOOL> {
+        let used = guard(|| {
+            let Some(context) = context.as_ref() else { return false };
+            let key = keys::read(key.0 as u16, Modifiers::now());
+            if self.wants(context, key) {
+                return self.press(context, key);
+            }
+            if key != Key::Ignore {
+                self.finish();
+            }
+            false
+        });
+        Ok(used.unwrap_or(false).into())
+    }
+
+    fn OnTestKeyUp(&self, _: Ref<'_, ITfContext>, _: WPARAM, _: LPARAM) -> Result<BOOL> {
+        Ok(false.into())
+    }
+
+    fn OnKeyUp(&self, _: Ref<'_, ITfContext>, _: WPARAM, _: LPARAM) -> Result<BOOL> {
+        Ok(false.into())
+    }
+
+    fn OnPreservedKey(&self, _: Ref<'_, ITfContext>, _: *const GUID) -> Result<BOOL> {
+        Ok(false.into())
+    }
+}
+
+impl ITfTextEditSink_Impl for Service_Impl {
+    /// Runs after every change of text or selection, ours included. This is
+    /// where a mouse click inside the same window is noticed.
+    fn OnEndEdit(&self, context: Ref<'_, ITfContext>, ec: u32, _: Ref<'_, ITfEditRecord>) -> Result<()> {
+        guard(|| {
+            let (Some(context), Some(word)) = (context.as_ref(), self.current()) else { return };
+            if word.context == *context && !caret_at_end(&word, ec).unwrap_or(true) {
+                self.finish();
+            }
+        });
+        Ok(())
+    }
+}
+
+impl ITfCompositionSink_Impl for Service_Impl {
+    /// The app ended the word itself.
+    fn OnCompositionTerminated(&self, ec: u32, composition: Ref<'_, ITfComposition>) -> Result<()> {
+        guard(|| {
+            let Some(word) = self.current() else { return };
+            if composition.as_ref().is_some_and(|c| *c == word.composition) {
+                self.word.take();
+                self.forget_letters();
+                self.hide_list();
+                clear_underline(&word, ec);
+                stop_watching(&word);
+            }
+        });
+        Ok(())
+    }
+}
+
+impl ITfThreadMgrEventSink_Impl for Service_Impl {
+    fn OnInitDocumentMgr(&self, _: Ref<'_, ITfDocumentMgr>) -> Result<()> {
+        Ok(())
+    }
+
+    fn OnUninitDocumentMgr(&self, _: Ref<'_, ITfDocumentMgr>) -> Result<()> {
+        Ok(())
+    }
+
+    fn OnSetFocus(&self, now: Ref<'_, ITfDocumentMgr>, _: Ref<'_, ITfDocumentMgr>) -> Result<()> {
+        guard(|| {
+            let Some(word) = self.current() else { return };
+            let own = unsafe { word.context.GetDocumentMgr() }.ok();
+            if own.is_none() || own.as_ref() != now.as_ref() {
+                self.finish();
+            }
+        });
+        Ok(())
+    }
+
+    fn OnPushContext(&self, _: Ref<'_, ITfContext>) -> Result<()> {
+        Ok(())
+    }
+
+    fn OnPopContext(&self, context: Ref<'_, ITfContext>) -> Result<()> {
+        guard(|| {
+            if self.current().is_some_and(|word| context.as_ref() == Some(&word.context)) {
+                self.finish();
+            }
+        });
+        Ok(())
+    }
+}
+
+impl ITfThreadFocusSink_Impl for Service_Impl {
+    fn OnSetThreadFocus(&self) -> Result<()> {
+        Ok(())
+    }
+
+    fn OnKillThreadFocus(&self) -> Result<()> {
+        guard(|| self.finish());
+        Ok(())
+    }
+}
+
+impl ITfTextLayoutSink_Impl for Service_Impl {
+    /// The window scrolled or moved, or the app has now placed the word.
+    fn OnLayoutChange(&self, context: Ref<'_, ITfContext>, _: TfLayoutCode, _: Ref<'_, ITfContextView>) -> Result<()> {
+        guard(|| {
+            let (Some(context), Some(word)) = (context.as_ref(), self.current()) else { return };
+            if word.context == *context {
+                let _ = self.edit(context, TF_ES_READ, |me, ec| {
+                    me.update_list(ec);
+                    Ok(())
+                });
+            }
+        });
+        Ok(())
+    }
+}
+
+// ---- The underline --------------------------------------------------------
+
+impl ITfDisplayAttributeProvider_Impl for Service_Impl {
+    fn EnumDisplayAttributeInfo(&self) -> Result<IEnumTfDisplayAttributeInfo> {
+        Ok(Underlines::default().into())
+    }
+
+    fn GetDisplayAttributeInfo(&self, id: *const GUID) -> Result<ITfDisplayAttributeInfo> {
+        match unsafe { id.as_ref() } {
+            Some(&GUID_TYPING) => Ok(Underline.into()),
+            _ => Err(E_INVALIDARG.into()),
+        }
+    }
+}
+
+#[implement(ITfDisplayAttributeInfo)]
+struct Underline;
+
+impl ITfDisplayAttributeInfo_Impl for Underline_Impl {
+    fn GetGUID(&self) -> Result<GUID> {
+        Ok(GUID_TYPING)
+    }
+
+    fn GetDescription(&self) -> Result<BSTR> {
+        Ok(BSTR::from("Bangla word being typed"))
+    }
+
+    fn GetAttributeInfo(&self, out: *mut TF_DISPLAYATTRIBUTE) -> Result<()> {
+        let style = TF_DISPLAYATTRIBUTE { lsStyle: TF_LS_SOLID, bAttr: TF_ATTR_INPUT, ..Default::default() };
+        unsafe { out.as_mut().map(|out| *out = style).ok_or_else(|| E_POINTER.into()) }
+    }
+
+    fn SetAttributeInfo(&self, _: *const TF_DISPLAYATTRIBUTE) -> Result<()> {
+        Err(E_NOTIMPL.into())
+    }
+
+    fn Reset(&self) -> Result<()> {
+        Ok(())
+    }
+}
+
+/// A list of one.
+#[implement(IEnumTfDisplayAttributeInfo)]
+#[derive(Default)]
+struct Underlines {
+    done: Cell<bool>,
+}
+
+impl IEnumTfDisplayAttributeInfo_Impl for Underlines_Impl {
+    fn Clone(&self) -> Result<IEnumTfDisplayAttributeInfo> {
+        Ok(Underlines { done: Cell::new(self.done.get()) }.into())
+    }
+
+    fn Next(&self, count: u32, out: *mut Option<ITfDisplayAttributeInfo>, fetched: *mut u32) -> Result<()> {
+        if out.is_null() {
+            return Err(E_POINTER.into());
+        }
+        let give = count > 0 && !self.done.replace(self.done.get() || count > 0);
+        unsafe {
+            if give {
+                out.write(Some(Underline.into()));
+            }
+            if let Some(fetched) = fetched.as_mut() {
+                *fetched = give as u32;
+            }
+        }
+        // S_FALSE means "fewer than asked".
+        if give && count == 1 { Ok(()) } else { Err(windows::core::Error::from_hresult(S_FALSE)) }
+    }
+
+    fn Reset(&self) -> Result<()> {
+        self.done.set(false);
+        Ok(())
+    }
+
+    fn Skip(&self, count: u32) -> Result<()> {
+        self.done.set(self.done.get() || count > 0);
+        Ok(())
+    }
+}

@@ -1,0 +1,124 @@
+//! A real RichEdit text box with the keyboard attached. Nothing is installed.
+#![allow(dead_code)] // each test file uses a part of it
+
+mod picture;
+#[allow(unused_imports)] // as above
+pub use picture::Picture;
+
+use windows::core::{w, Interface, HSTRING};
+use windows::Win32::Foundation::*;
+use windows::Win32::System::Com::*;
+use windows::Win32::System::LibraryLoader::{LoadLibraryExW, LOAD_WITH_ALTERED_SEARCH_PATH};
+use windows::Win32::UI::Input::KeyboardAndMouse::*;
+use windows::Win32::UI::TextServices::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+const EM_SETEDITSTYLE: u32 = 0x0400 + 204;
+const SES_USECTF: usize = 0x0001_0000;
+
+pub fn pump() {
+    unsafe {
+        let mut message = MSG::default();
+        while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
+            let _ = TranslateMessage(&message);
+            DispatchMessageW(&message);
+        }
+    }
+}
+
+pub struct TextBox {
+    pub edit: HWND,
+    manager: ITfThreadMgr,
+    service: ITfTextInputProcessorEx,
+    keys: ITfKeyEventSink,
+    app: u32,
+}
+
+impl TextBox {
+    pub fn new() -> TextBox {
+        Self::of_kind("Msftedit.dll", "RICHEDIT50W")
+    }
+
+    pub fn of_kind(library: &str, class: &str) -> TextBox {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            let manager: ITfThreadMgr = CoCreateInstance(&CLSID_TF_ThreadMgr, None, CLSCTX_INPROC_SERVER).unwrap();
+            let app = manager.Activate().unwrap();
+            LoadLibraryExW(&HSTRING::from(library), None, LOAD_WITH_ALTERED_SEARCH_PATH).unwrap();
+            let style = WS_POPUP | WINDOW_STYLE(ES_MULTILINE as u32);
+            let edit = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, &HSTRING::from(class), w!(""), style, 100, 100, 500, 200, None, None, None, None).unwrap();
+            SendMessageW(edit, EM_SETEDITSTYLE, Some(WPARAM(SES_USECTF)), Some(LPARAM(SES_USECTF as isize)));
+            let _ = ShowWindow(edit, SW_SHOWNOACTIVATE);
+            let _ = SetFocus(Some(edit));
+            pump();
+            assert_eq!(GetFocus(), edit);
+            let service = bangla_tsf::new_text_service_for_tests();
+            let client = manager.cast::<ITfClientId>().unwrap().GetClientId(&bangla_tsf::CLSID_KEYBOARD).unwrap();
+            service.ActivateEx(&manager, client, 0).unwrap();
+            SetKeyboardState(&[0; 256]).unwrap();
+            TextBox { edit, keys: service.cast().unwrap(), manager, service, app }
+        }
+    }
+
+    /// Asks, sends and lets everything be drawn. Returns true if the keyboard used the key.
+    pub fn press(&self, vk: VIRTUAL_KEY) -> bool {
+        let context = unsafe { self.manager.GetFocus().expect("no TSF document").GetTop().unwrap() };
+        self.press_in(&context, vk)
+    }
+
+    pub fn press_in(&self, context: &ITfContext, vk: VIRTUAL_KEY) -> bool {
+        let (w, l) = (WPARAM(vk.0 as usize), LPARAM(0));
+        let used = unsafe {
+            self.keys.OnTestKeyDown(context, w, l).unwrap().as_bool() && self.keys.OnKeyDown(context, w, l).unwrap().as_bool()
+        };
+        pump();
+        used
+    }
+
+    /// Text kept by Windows itself, with no window. Keep the document: Windows
+    /// crashes if it is dropped while in use.
+    pub fn document_without_app(&self) -> (ITfDocumentMgr, ITfContext) {
+        unsafe {
+            let document = self.manager.CreateDocumentMgr().unwrap();
+            let (mut context, mut cookie) = (None, 0);
+            document.CreateContext(self.app, 0, None::<&windows::core::IUnknown>, &mut context, &mut cookie).unwrap();
+            let context = context.unwrap();
+            document.Push(&context).unwrap();
+            (document, context)
+        }
+    }
+
+    pub fn space(&self) {
+        assert!(!self.press(VK_SPACE));
+        self.plain_character(32);
+    }
+
+    /// Typing without any keyboard software.
+    pub fn plain_character(&self, c: u16) {
+        unsafe { SendMessageW(self.edit, WM_CHAR, Some(WPARAM(c as usize)), Some(LPARAM(0))) };
+        pump();
+    }
+
+    pub fn clear(&self) {
+        unsafe { SendMessageW(self.edit, WM_SETTEXT, None, Some(LPARAM(w!("").as_ptr() as isize))) };
+        pump();
+    }
+
+    pub fn text(&self) -> String {
+        unsafe {
+            let mut buffer = [0u16; 4096];
+            let n = SendMessageW(self.edit, WM_GETTEXT, Some(WPARAM(buffer.len())), Some(LPARAM(buffer.as_mut_ptr() as isize)));
+            String::from_utf16_lossy(&buffer[..n.0 as usize])
+        }
+    }
+}
+
+impl Drop for TextBox {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = self.service.Deactivate();
+            let _ = DestroyWindow(self.edit);
+        }
+    }
+}
+

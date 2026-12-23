@@ -1,0 +1,6 @@
+/target
+/.tools
+/reference
+/private
+.env
+*.pfx

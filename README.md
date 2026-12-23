@@ -1,0 +1,64 @@
+<p align="center">
+  <img src="assets/shobdo.svg" width="112" alt="The Shobdo logo: the Bangla letter শ in white on green, with a red dot">
+</p>
+<h1 align="center">Shobdo · শব্দ</h1>
+<p align="center"><b>লেখো নিজের মতো</b><br>Type Bangla by its sound, in any 64-bit Windows app.</p>
+<p align="center"><a href="../../releases"><b>Download for Windows</b></a> · <a href="../../issues/new/choose">Send feedback</a> · <a href="CHANGELOG.md">What is new</a></p>
+
+![The Shobdo window](docs/images/window.png)
+
+Type `ami banglay likhi` and get **আমি বাংলায় লিখি**. If you know Avro Phonetic, you already know Shobdo.
+
+- **Words never mix.** Click somewhere else in the middle of a word and the word is finished. Its letters never get into the next one.
+- **Suggestions at the cursor.** Take one with Space, Tab, the keys 1 to 5 or the mouse. Number 5 is always the English you typed.
+- **Your spelling when you want it.** A capital letter, as in `baRi`, gives exactly what you spelled: বাড়ি.
+- **English words and short forms.** `meeting` gives মিটিং, and `SSC` gives এসএসসি.
+- **Your own words.** Add names, places, or a few letters that stand for a whole address.
+- **Light and private.** About 3 MB, no internet, no account, no tracking.
+
+## Install
+
+You need 64-bit Windows 10 or 11 on an Intel or AMD processor.
+
+1. Download `shobdo-setup.exe` from [Releases](../../releases) and open it.
+2. Windows may say **"Windows protected your PC"**, because Shobdo has no paid signature yet. If you got the file from this page, choose **More info**, then **Run anyway**. Each release lists a SHA-256 number, so you can check the file first.
+3. Close Avro if it is running. Otherwise both keyboards react to every key.
+4. Press **Win + Space** until Shobdo is chosen, and start typing. Reopen apps that were already open.
+
+To update, open the newer `shobdo-setup.exe`. To remove Shobdo, go to Windows Settings, **Apps**, **Installed apps**.
+
+The full guide, with every letter, is inside the app: open **Shobdo** from the Start menu.
+
+![The guide with every letter, and the About page](docs/images/guide.png)
+
+## Known problems
+
+- **Popups can switch you back to English.** After a message box or the Start menu closes, Windows may choose English again. Press **Win + Space** to return to Shobdo.
+- **32-bit apps** do not get the keyboard. Use another keyboard there.
+- **Shobdo does not learn from your typing yet.** The first suggestion is not always the best one.
+- **ARM computers** are not supported.
+
+## Feedback
+
+Tell us about [a problem, a missing word or an idea](../../issues/new/choose). There is a short form for each, in Bangla or English. You need a free GitHub account, and what you write there is public. In the app, **About** has a **Send feedback** link to the same page.
+
+## Privacy
+
+Shobdo has no network code: a test checks the finished files for it. It does not store or send what you type. Your settings and your own words are kept in your Windows account on your PC. "Send feedback" only opens a web page in your browser, and adds nothing about you or your PC.
+
+## Build it yourself
+
+You need [Rust](https://rustup.rs) and, for the standard toolchain, Microsoft's C++ Build Tools.
+
+```powershell
+./dev.ps1 test    # all tests, no installation needed
+./dev.ps1 build   # target\release\shobdo-setup.exe
+```
+
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how to help, and [docs/design.md](docs/design.md) explains how it works.
+
+## Thanks and licence
+
+Shobdo follows the spelling rules of [Avro Keyboard](https://github.com/mugli/Avro-Keyboard) and uses [riti](https://github.com/OpenBangla/riti) from OpenBangla for many suggestions. It is a separate project, not made or approved by either.
+
+Free and open under the [Mozilla Public License 2.0](LICENSE). See also [where the data comes from](docs/data-sources.md) and the [licences of the libraries](THIRD-PARTY-NOTICES.txt).

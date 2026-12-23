@@ -1,0 +1,11 @@
+name: An idea · নতুন ভাবনা
+description: Something Shobdo could do better.
+title: "Idea: "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help you? · কী হলে সুবিধা হতো?
+      description: Tell us what you were trying to do, too.
+    validations: { required: true }

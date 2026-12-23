@@ -1,0 +1,42 @@
+name: Something is wrong · সমস্যা
+description: Shobdo does something it should not. বাংলা বা English, দুটোই চলবে।
+title: "Problem: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This page is public. Please leave out private text, and check screenshots for it.
+        এই পাতা সবাই দেখতে পাবে। ব্যক্তিগত লেখা দেবেন না, স্ক্রিনশটও দেখে নিন।
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened? · কী হলো?
+      description: The keys you pressed, what you got, and what you expected.
+      placeholder: "I typed: ...\nI got: ...\nI expected: ..."
+    validations: { required: true }
+  - type: input
+    id: app
+    attributes:
+      label: In which app? · কোন অ্যাপে?
+      placeholder: Word, Chrome, Notepad ...
+    validations: { required: true }
+  - type: dropdown
+    id: often
+    attributes:
+      label: How often? · কতবার হয়?
+      options: [Every time · প্রতিবার, Sometimes · মাঝে মাঝে, Once · একবার]
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Shobdo version · সংস্করণ
+      description: Open Shobdo from the Start menu and choose About.
+      placeholder: "0.4"
+    validations: { required: true }
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Windows
+      options: [Windows 11, Windows 10, I do not know · জানি না]
+    validations: { required: true }

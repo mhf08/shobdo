@@ -1,0 +1,31 @@
+name: A word is missing or wrong · শব্দ নেই বা ভুল
+description: The right word is not offered, or comes too late in the list.
+title: "Word: "
+labels: [word]
+body:
+  - type: input
+    id: typed
+    attributes:
+      label: You typed · যা টাইপ করেছেন
+      placeholder: bari
+    validations: { required: true }
+  - type: input
+    id: wanted
+    attributes:
+      label: You wanted · যে শব্দ চেয়েছিলেন
+      placeholder: বাড়ি
+    validations: { required: true }
+  - type: dropdown
+    id: now
+    attributes:
+      label: What does Shobdo do now? · এখন কী হয়?
+      options:
+        - The word is not in the list · তালিকায় নেই
+        - It is in the list, but not first · আছে, তবে প্রথমে নয়
+        - It is spelled wrongly · বানান ভুল
+    validations: { required: true }
+  - type: textarea
+    id: more
+    attributes:
+      label: More words, or anything else · আরও কিছু
+      description: One word on each line is fine. Words you send may be added to Shobdo.

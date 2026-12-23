@@ -1,0 +1,8 @@
+[package]
+name = "engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+riti = { git = "https://github.com/OpenBangla/riti", rev = "f0683f32121a45a5f1ebfd228aceab635262b7e2" }
