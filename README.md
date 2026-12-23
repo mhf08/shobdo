@@ -3,7 +3,7 @@
 </p>
 <h1 align="center">Shobdo · শব্দ</h1>
 <p align="center"><b>লেখো নিজের মতো</b><br>Type Bangla by its sound, in any 64-bit Windows app.</p>
-<p align="center"><a href="../../releases"><b>Download for Windows</b></a> · <a href="../../issues/new/choose">Send feedback</a> · <a href="CHANGELOG.md">What is new</a></p>
+<p align="center"><a href="../../releases/download/v0.4.0/shobdo-setup.exe"><b>Download for Windows</b></a> · <a href="../../issues/new/choose">Send feedback</a> · <a href="CHANGELOG.md">What is new</a></p>
 
 ![The Shobdo window](docs/images/window.png)
 
@@ -20,10 +20,16 @@ Type `ami banglay likhi` and get **আমি বাংলায় লিখি*
 
 You need 64-bit Windows 10 or 11 on an Intel or AMD processor.
 
-1. Download `shobdo-setup.exe` from [Releases](../../releases) and open it.
-2. Windows may say **"Windows protected your PC"**, because Shobdo has no paid signature yet. If you got the file from this page, choose **More info**, then **Run anyway**. Each release lists a SHA-256 number, so you can check the file first.
-3. Close Avro if it is running. Otherwise both keyboards react to every key.
-4. Press **Win + Space** until Shobdo is chosen, and start typing. Reopen apps that were already open.
+1. **[Download Shobdo](../../releases/download/v0.4.0/shobdo-setup.exe)** (one file, about 4 MB). If your browser warns you about it, choose **Keep**.
+2. Open `shobdo-setup.exe` from your Downloads folder.
+3. If a blue **"Windows protected your PC"** box appears, click **More info**, then **Run anyway**. It appears because Shobdo has no paid signature yet.
+4. Click **Install**, then **Yes** when Windows asks for permission.
+5. Close Avro if it is running. Otherwise both keyboards react to every key.
+6. Press **Win + Space** until Shobdo is chosen. Type `ami` and press Space: you get **আমি**.
+
+If Shobdo does not type in an app that was already open, close that app and open it again.
+
+You do not need the "Source code" files on the [Releases](../../releases) page. That page also has a SHA-256 number for checking the download.
 
 To update, open the newer `shobdo-setup.exe`. To remove Shobdo, go to Windows Settings, **Apps**, **Installed apps**.
 

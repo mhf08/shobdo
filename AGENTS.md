@@ -55,5 +55,6 @@ The user guide is `crates/settings/src/guide.rs`, a page of the Shobdo window. A
 - Popups switch the user to English: not solved, see "Known problems" in `README.md`. `cargo run -p bangla_tsf --example popups` shows it and `layouts` prints what Windows knows, both from an ordinary terminal, with the keyboard installed.
 - The list window has no drop shadow: the shadow alone took 1.5 ms per key.
 - In a real text box a key takes 7 to 13 ms. About 5 ms of that is the box redrawing the word.
+- `README.md` links straight to the installer of one version, twice. Change both links with every release.
 - The public address is only in `Cargo.toml` (`repository`). The feedback link and the installer read it from there.
 - `dev.ps1 build` hides the names of local folders in the finished files, and a test checks it.
