@@ -50,15 +50,15 @@ pub struct Choices {
     pub theme: Theme,
     /// Control and Space switch between Bangla and English.
     pub ctrl_space: bool,
-    /// F12 turns selected English letters into Bangla.
-    pub f12: bool,
+    /// Control, Shift and Space turn selected English letters into Bangla.
+    pub turn: bool,
     /// A suggestion the user picks comes first the next time.
     pub remember: bool,
 }
 
 impl Default for Choices {
     fn default() -> Self {
-        Choices { exact_first: false, number_keys: true, large_list: false, theme: Theme::Windows, ctrl_space: true, f12: true, remember: true }
+        Choices { exact_first: false, number_keys: true, large_list: false, theme: Theme::Windows, ctrl_space: true, turn: true, remember: true }
     }
 }
 
@@ -89,7 +89,7 @@ impl Choices {
                 _ => normal.theme,
             },
             ctrl_space: yes("CtrlSpace", normal.ctrl_space),
-            f12: yes("F12", normal.f12),
+            turn: yes("TurnSelection", normal.turn),
             remember: yes("Remember", normal.remember),
         }
     }
@@ -104,7 +104,7 @@ impl Choices {
                 ("LargeList", self.large_list as u32),
                 ("Theme", self.theme as u32),
                 ("CtrlSpace", self.ctrl_space as u32),
-                ("F12", self.f12 as u32),
+                ("TurnSelection", self.turn as u32),
                 ("Remember", self.remember as u32),
             ];
             let saved = values.iter().try_for_each(|(name, value)| {
@@ -135,7 +135,7 @@ mod tests {
     fn choices_survive_saving_and_damage() {
         let key = test_key();
         assert_eq!(Choices::load(&key), Choices::default());
-        let all = Choices { exact_first: true, number_keys: false, large_list: true, theme: Theme::Dark, ctrl_space: false, f12: false, remember: false };
+        let all = Choices { exact_first: true, number_keys: false, large_list: true, theme: Theme::Dark, ctrl_space: false, turn: false, remember: false };
         all.save(&key).unwrap();
         assert_eq!(Choices::load(&key), all);
         unsafe {

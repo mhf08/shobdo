@@ -47,7 +47,7 @@ pub const TABS: [(&str, &[Card]); 6] = [
         ]),
         Card::Rows("Any time", 170, Keys, &[
             ("Ctrl Space", "Switch between Bangla and English"),
-            ("F12", "Turn the English letters you have selected into Bangla"),
+            ("Ctrl Shift Space", "Turn the English letters you have selected into Bangla"),
         ]),
         Card::Rows("Mouse", 170, Plain, &[("Click a suggestion", "Put it in")]),
     ]),

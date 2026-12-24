@@ -3,7 +3,7 @@
 ## 0.5
 
 - **Ctrl + Space switches between Bangla and English.** A small sign at the caret and an icon next to the clock (অ or A) show which one is on.
-- **Typed in English by mistake?** Select the letters and press F12: `ami valo achi` becomes আমি ভালো আছি. Close Avro first, because it uses F12 too. With nothing selected, apps get F12 as before. Each shortcut can be switched off in Settings.
+- **Typed in English by mistake?** Select the letters and press Ctrl + Shift + Space: `ami valo achi` becomes আমি ভালো আছি. Each shortcut can be switched off in Settings.
 - **Shobdo remembers what you pick.** Choose another suggestion once, and it comes first the next time. This stays on your PC, never happens in private browser windows, and can be switched off or forgotten under My words.
 - A single digit is a number again: `5` gives ৫, not পাঁচ.
 

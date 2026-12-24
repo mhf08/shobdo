@@ -1,5 +1,5 @@
 //! Presses real keys to see whether the installed keyboard switches with Ctrl+Space and turns
-//! selected letters into Bangla with F12.
+//! selected letters into Bangla with Ctrl+Shift+Space.
 //! Run it from an ordinary terminal, and do not type meanwhile.
 #![allow(unused_imports, dead_code)]
 
@@ -167,8 +167,8 @@ fn other_app(program: &str, arguments: &[String]) {
     keys(&AMI);
     keys(&AMI);
     say("in English");
-    keys(&[&[VK_CONTROL, VK_A], &[VK_F12]]);
-    say("F12");
+    keys(&[&[VK_CONTROL, VK_A], &[VK_CONTROL, VK_SHIFT, VK_SPACE]]);
+    say("Ctrl+Shift+Space");
     keys(&[&[VK_CONTROL, VK_Z]]);
     say("undone");
     keys(&[&[VK_CONTROL, VK_A], &[VK_BACK]]);
@@ -225,9 +225,9 @@ fn main() {
         word("in English");
         press(&[VK_CONTROL, VK_A]);
         wait(200);
-        press(&[VK_F12]);
+        press(&[VK_CONTROL, VK_SHIFT, VK_SPACE]);
         wait(400);
-        println!("{:<22} {:?}", "F12", text(window));
+        println!("{:<22} {:?}", "Ctrl+Shift+Space", text(window));
         if let Some(start) = std::env::args().nth(1) {
             other_app(&start, &std::env::args().skip(2).collect::<Vec<_>>());
         }

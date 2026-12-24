@@ -1,5 +1,5 @@
 //! Shobdo stays out of password boxes. The box here labels itself the way browsers do.
-//! Also F12 in documents like these.
+//! Also turning selected letters into Bangla in documents like these.
 
 mod common;
 
@@ -251,13 +251,13 @@ fn picks_in_private_windows_are_not_kept() {
 }
 
 #[test]
-fn f12_leaves_passwords_alone() {
+fn turning_leaves_passwords_alone() {
     let desk = TextBox::new();
     for (label, after) in [(IS_DEFAULT, "আমি"), (IS_PASSWORD, "ami")] {
         let (page, context, _document) = page(&desk, label);
         page.text.replace("ami".encode_utf16().collect());
         page.caret.set((0, 3));
-        assert_eq!(desk.press_in(&context, VK_F12), label == IS_DEFAULT);
+        assert_eq!(desk.turn_in(&context), label == IS_DEFAULT);
         assert_eq!(page.text(), after);
     }
 }
@@ -265,7 +265,7 @@ fn f12_leaves_passwords_alone() {
 /// For the boxes of older programs Windows shows a keyboard an empty document, marked as passing.
 /// It only does so for an installed keyboard, so this is such a document over a real box.
 #[test]
-fn f12_works_in_the_boxes_of_older_programs() {
+fn turning_works_in_the_boxes_of_older_programs() {
     const EM_SETSEL: u32 = 0x00B1;
     const EM_SETREADONLY: u32 = 0x00CF;
     let desk = TextBox::new();
@@ -276,13 +276,13 @@ fn f12_works_in_the_boxes_of_older_programs() {
         let send = |message, w: usize, l: isize| unsafe { SendMessageW(old, message, Some(WPARAM(w)), Some(LPARAM(l))) };
         unsafe { SetWindowTextW(old, &HSTRING::from("hi ami\r\nlikhi ")).unwrap() };
         send(EM_SETSEL, 0, 0);
-        assert!(!desk.press_in(&context, VK_F12), "{class}: nothing is selected");
+        assert!(!desk.turn_in(&context), "{class}: nothing is selected");
         send(EM_SETSEL, 3, -1);
-        assert!(desk.press_in(&context, VK_F12), "{class}");
+        assert!(desk.turn_in(&context), "{class}");
         assert_eq!(common::text_of(old), "hi আমি\r\nলিখি ", "{class}");
         send(EM_SETREADONLY, 1, 0);
         send(EM_SETSEL, 3, -1);
-        assert!(!desk.press_in(&context, VK_F12), "{class}: read-only text");
+        assert!(!desk.turn_in(&context), "{class}: read-only text");
         assert_eq!(empty.text(), "");
         unsafe { DestroyWindow(old).unwrap() };
     }
@@ -290,16 +290,16 @@ fn f12_works_in_the_boxes_of_older_programs() {
 
 /// Chrome marks its documents in the same way, but they are not empty and it has no Windows box.
 #[test]
-fn f12_works_in_chrome() {
+fn turning_works_in_chrome() {
     let desk = TextBox::new();
     let (page, context, _document) = page(&desk, IS_DEFAULT);
     page.kind.set(TF_SS_TRANSITORY | TS_SS_NOHIDDENTEXT);
     page.text.replace("ami".encode_utf16().collect());
     let window = common::older_box("STATIC");
     page.caret.set((3, 3));
-    assert!(!desk.press_in(&context, VK_F12), "nothing is selected");
+    assert!(!desk.turn_in(&context), "nothing is selected");
     page.caret.set((0, 3));
-    assert!(desk.press_in(&context, VK_F12));
+    assert!(desk.turn_in(&context));
     assert_eq!(page.text(), "আমি");
     unsafe { DestroyWindow(window).unwrap() };
 }

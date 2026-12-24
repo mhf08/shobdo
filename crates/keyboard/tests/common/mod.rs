@@ -110,6 +110,31 @@ impl TextBox {
         used
     }
 
+    /// Control, Shift and Space: turns selected letters into Bangla.
+    pub fn turn_in(&self, context: &ITfContext) -> bool {
+        self.turn_held(|| self.press_in(context, VK_SPACE))
+    }
+
+    pub fn turn(&self) -> bool {
+        self.turn_in(&self.context())
+    }
+
+    /// The same while the keys stay down.
+    pub fn turn_repeated(&self) -> bool {
+        self.turn_held(|| self.key_down(VK_SPACE, LPARAM(1 << 30)))
+    }
+
+    fn turn_held(&self, press: impl Fn() -> bool) -> bool {
+        let mut keys = [0u8; 256];
+        unsafe {
+            (keys[VK_CONTROL.0 as usize], keys[VK_SHIFT.0 as usize]) = (0x80, 0x80);
+            SetKeyboardState(&keys).unwrap();
+            let used = press();
+            SetKeyboardState(&[0; 256]).unwrap();
+            used
+        }
+    }
+
     pub fn key_down(&self, vk: VIRTUAL_KEY, about: LPARAM) -> bool {
         let used = unsafe { self.keys.OnKeyDown(&self.context(), WPARAM(vk.0 as usize), about).unwrap().as_bool() };
         pump();

@@ -79,8 +79,8 @@ fn every_choice_is_saved_and_the_window_follows_the_colours() {
         let calm = Choices { large_list: false, ..start };
         assert_eq!(click(KEY_CTRL_SPACE), Choices { ctrl_space: false, ..calm });
         assert_eq!(click(KEY_CTRL_SPACE), calm);
-        assert_eq!(click(KEY_F12), Choices { f12: false, ..calm });
-        assert_eq!(click(KEY_F12), calm);
+        assert_eq!(click(KEY_TURN), Choices { turn: false, ..calm });
+        assert_eq!(click(KEY_TURN), calm);
         assert_eq!(click(REMEMBER), Choices { remember: false, ..calm });
         assert_eq!(click(REMEMBER), calm);
 

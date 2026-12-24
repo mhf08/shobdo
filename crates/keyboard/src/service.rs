@@ -65,8 +65,8 @@ pub struct Service {
     /// Says whether Shobdo types English now, the same for all apps.
     mode: RefCell<Option<ITfCompartment>>,
     mode_sink: Cell<Option<u32>>,
-    /// The F12 that is held down now turned letters into Bangla, so the app must not get it.
-    took_f12: Cell<bool>,
+    /// The shortcut that is held down now turned letters into Bangla, so the app must not get it.
+    took_turn: Cell<bool>,
     button: RefCell<Option<ComObject<ModeButton>>>,
     /// Tests send keys straight to us: Windows accepts a key sink only from an
     /// installed keyboard.
@@ -494,18 +494,19 @@ impl Service_Impl {
 
     /// The shortcut this key is, if the user wants it.
     fn shortcut(&self, vk: u16, m: Modifiers) -> Option<Shortcut> {
-        use windows::Win32::UI::Input::KeyboardAndMouse::{VIRTUAL_KEY, VK_F12, VK_SPACE};
-        if m.shift || m.alt || m.win {
+        use windows::Win32::UI::Input::KeyboardAndMouse::VK_SPACE;
+        if vk != VK_SPACE.0 || !m.ctrl || m.alt || m.win {
             return None;
         }
-        match VIRTUAL_KEY(vk) {
-            VK_SPACE if m.ctrl => Choices::load(&self.key()).ctrl_space.then_some(Shortcut::Switch),
-            VK_F12 if !m.ctrl => Choices::load(&self.key()).f12.then_some(Shortcut::Turn),
-            _ => None,
+        let choices = Choices::load(&self.key());
+        if m.shift {
+            choices.turn.then_some(Shortcut::Turn)
+        } else {
+            choices.ctrl_space.then_some(Shortcut::Switch)
         }
     }
 
-    /// F12 is only ours while something is selected. Apps have uses of their own for it.
+    /// Turning is only ours while something is selected. Apps may have a use of their own for the keys.
     fn takes_shortcut(&self, context: &ITfContext, shortcut: Shortcut) -> bool {
         self.may_type_in(context) && (shortcut == Shortcut::Switch || self.has_selection(context))
     }
@@ -787,9 +788,9 @@ impl ITfKeyEventSink_Impl for Service_Impl {
             let held = about.0 & HELD_DOWN != 0;
             if let Some(shortcut) = self.shortcut(vk, modifiers) {
                 if !held {
-                    self.took_f12.set(false); // a new press
+                    self.took_turn.set(false); // a new press
                 }
-                if self.takes_shortcut(context, shortcut) || shortcut == Shortcut::Turn && held && self.took_f12.get() {
+                if self.takes_shortcut(context, shortcut) || shortcut == Shortcut::Turn && held && self.took_turn.get() {
                     return true;
                 }
             }
@@ -811,14 +812,14 @@ impl ITfKeyEventSink_Impl for Service_Impl {
             let held = about.0 & HELD_DOWN != 0;
             if let Some(shortcut) = self.shortcut(vk, modifiers) {
                 // Holding the key down is one press.
-                if held && (shortcut == Shortcut::Switch || self.took_f12.get()) {
+                if held && (shortcut == Shortcut::Switch || self.took_turn.get()) {
                     return shortcut == Shortcut::Turn || self.may_type_in(context);
                 }
                 let ours = self.takes_shortcut(context, shortcut);
                 match shortcut {
                     Shortcut::Switch if ours => self.switch(context),
                     Shortcut::Turn => {
-                        self.took_f12.set(ours);
+                        self.took_turn.set(ours);
                         if ours {
                             self.turn(context);
                         }

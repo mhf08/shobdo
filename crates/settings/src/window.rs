@@ -81,7 +81,7 @@ pub const LARGE: i32 = 105;
 pub const THEME_WINDOWS: i32 = 106;
 pub const THEME_LIGHT: i32 = 107;
 pub const THEME_DARK: i32 = 108;
-pub const KEY_F12: i32 = 109;
+pub const KEY_TURN: i32 = 109;
 pub const KEY_CTRL_SPACE: i32 = 110;
 pub const REMEMBER: i32 = 127;
 const FORGET: i32 = 128;
@@ -164,7 +164,7 @@ const CONTROLS: [Control; 45] = [
     control(EXACT_SPELLING, Settings, Kind::Option(false), w!("Space puts in the exact spelling"), "Exact spelling", Area(581, 284, 116, 30)),
     control(NUMBER_KEYS, Settings, Kind::Switch, w!("Keys 1 to 5 choose a suggestion"), "", Area(RIGHT - 48, 330, 48, 30)),
     control(KEY_CTRL_SPACE, Settings, Kind::Switch, w!("Control and Space switch between Bangla and English"), "", Area(RIGHT - 48, 376, 48, 30)),
-    control(KEY_F12, Settings, Kind::Switch, w!("F12 turns selected English letters into Bangla"), "", Area(RIGHT - 48, 422, 48, 30)),
+    control(KEY_TURN, Settings, Kind::Switch, w!("Control, Shift and Space turn selected English letters into Bangla"), "", Area(RIGHT - 48, 422, 48, 30)),
     control(COMPACT, Settings, Kind::Option(true), w!("Compact list"), "Compact", Area(543, 532, 88, 30)),
     control(LARGE, Settings, Kind::Option(false), w!("Large list"), "Large", Area(631, 532, 66, 30)),
     control(THEME_WINDOWS, Settings, Kind::Option(true), w!("Colours same as Windows"), "Same as Windows", Area(431, 578, 142, 30)),
@@ -517,7 +517,7 @@ impl Window {
                 Theme::Dark => THEME_DARK,
             },
             if c.ctrl_space { KEY_CTRL_SPACE } else { 0 },
-            if c.f12 { KEY_F12 } else { 0 },
+            if c.turn { KEY_TURN } else { 0 },
             if c.remember { REMEMBER } else { 0 },
         ];
         for id in (BEST_GUESS..=KEY_CTRL_SPACE).chain([REMEMBER]) {
@@ -533,7 +533,7 @@ impl Window {
             large_list: on(LARGE),
             theme: if on(THEME_LIGHT) { Theme::Light } else if on(THEME_DARK) { Theme::Dark } else { Theme::Windows },
             ctrl_space: on(KEY_CTRL_SPACE),
-            f12: on(KEY_F12),
+            turn: on(KEY_TURN),
             remember: on(REMEMBER),
         };
         if choices.save(&self.key).is_err() {
@@ -845,7 +845,7 @@ impl Window {
                 text("Space puts in", Font::Text, c.word, Area(X, 281, 200, 36));
                 text("Keys 1 to 5 choose a suggestion", Font::Text, c.word, Area(X, 327, 300, 20));
                 text("Ctrl + Space switches Bangla and English", Font::Text, c.word, Area(X, 373, 330, 36));
-                text("F12 turns selected letters into Bangla", Font::Text, c.word, Area(X, 419, 330, 20));
+                text("Ctrl + Shift + Space turns selected letters into Bangla", Font::Text, c.word, Area(X, 419, 400, 20));
 
                 self.card(dc, Area(CARD_X, 486, CARD_WIDTH, 144));
                 text("Look", Font::Strong, c.word, Area(X, 500, 200, 22));

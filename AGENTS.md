@@ -43,7 +43,7 @@ The user guide is `crates/settings/src/guide.rs`, a page of the Shobdo window. A
 
 - Picks are a file, not in the registry: Windows gives Store apps (Notepad) a private copy of the registry and of any folder they make in AppData, but lets them write to a folder that exists. So only ordinary apps make the folder.
 - Bangla or English is one value for all apps (`GUID_ENGLISH`, a global TSF compartment). It lasts until sign-out. Tests use a name of their own, and all tests of it are one test, because a program has only one.
-- Ctrl+Space switches, F12 turns a selection into Bangla. While Avro runs it takes F12 before any app gets it. `cargo run -p bangla_tsf --example switching` presses both for real, from an ordinary terminal, with the keyboard installed.
+- Ctrl+Space switches, Ctrl+Shift+Space turns a selection into Bangla. Not F12: Avro takes it, and browsers open their developer tools. `cargo run -p bangla_tsf --example switching` presses both for real, from an ordinary terminal, with the keyboard installed.
 - For the boxes of older programs (no text services) Windows shows a keyboard an empty document, marked `TF_SS_TRANSITORY`. The selection is only in the box itself: `old_box.rs`. Chrome sets the same mark on full documents, so the window class counts, too.
 - Tests choose US keys for their own program. Otherwise Windows loads the installed Shobdo into them, and it answers in place of the one tested.
 - The older RichEdit (`RICHEDIT50W`) cannot undo any word typed over a selection. The newer one can.

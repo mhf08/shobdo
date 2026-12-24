@@ -56,7 +56,7 @@ fn one_key_switches_and_another_turns_letters_into_bangla() {
             pump();
             Picture::of(common::list().unwrap()).save(&format!("{folder}/says-english.bmp"));
         }
-        for vk in [VK_A, VK_5, VK_BACK, VK_TAB, VK_SPACE] {
+        for vk in [VK_F12, VK_A, VK_5, VK_BACK, VK_TAB, VK_SPACE] {
             assert!(!desk.press(vk), "the app gets every key");
         }
         assert_eq!(desk.text(), "আমি");
@@ -78,23 +78,23 @@ fn one_key_switches_and_another_turns_letters_into_bangla() {
         }
         assert!(!list_is_shown());
 
-        // F12 turns selected letters, and goes on in Bangla. Spaces and lines stay.
+        // Control, Shift and Space turn selected letters, and it goes on in Bangla. Spaces and lines stay.
         write("ami banglay likhi ok");
         assert!(ctrl_space(0));
         desk.select(0, 18);
-        assert!(desk.press(VK_F12));
+        assert!(desk.turn());
         assert_eq!(desk.text(), "আমি বাংলায় লিখি ok".replace("য\u{09BC}", "\u{09DF}"));
         says("Bangla");
-        assert!(desk.key_down(VK_F12, LPARAM(HELD)), "the rest of a long press is not for the app");
+        assert!(desk.turn_repeated(), "the rest of a long press is not for the app");
         for (typed, bangla) in [("ami likhi", "আমি লিখি"), ("ami ", "আমি "), ("ami  ", "আমি  "), ("ami\r\nlikhi\r\n", "আমি\r\nলিখি\r\n")] {
             write(typed);
             desk.select(0, -1);
-            assert!(desk.press(VK_F12));
+            assert!(desk.turn());
             assert_eq!(desk.text(), bangla);
         }
-        // Without a selection F12 is the app's, also when held down. It never switches.
+        // Without a selection the keys are the app's, also when held down. It never switches.
         desk.select(0, 0);
-        assert!(!desk.press(VK_F12) && !desk.key_down(VK_F12, LPARAM(HELD)));
+        assert!(!desk.turn() && !desk.turn_repeated());
         says("Bangla");
         // Control and Space only switch, whatever is selected.
         write("ami likhi");
@@ -111,9 +111,9 @@ fn one_key_switches_and_another_turns_letters_into_bangla() {
 
         // Each can be switched off.
         let key = settings::test_key();
-        Choices { ctrl_space: false, f12: false, ..Default::default() }.save(&key).unwrap();
+        Choices { ctrl_space: false, turn: false, ..Default::default() }.save(&key).unwrap();
         desk.select(0, -1);
-        assert!(!ctrl_space(0) && !desk.press(VK_F12));
+        assert!(!ctrl_space(0) && !desk.turn());
         assert_eq!(desk.text(), "ami likhi");
         says("Bangla");
         RegDeleteTreeW(HKEY_CURRENT_USER, &HSTRING::from(&key)).ok().unwrap();
@@ -122,7 +122,7 @@ fn one_key_switches_and_another_turns_letters_into_bangla() {
         const EM_SETPASSWORDCHAR: u32 = 0x00CC;
         SendMessageW(desk.edit, EM_SETPASSWORDCHAR, Some(WPARAM('*' as usize)), Some(LPARAM(0)));
         desk.select(0, -1);
-        assert!(!desk.press(VK_F12));
+        assert!(!desk.turn());
         assert_eq!(desk.text(), "ami likhi");
         drop(desk);
 
@@ -133,7 +133,7 @@ fn one_key_switches_and_another_turns_letters_into_bangla() {
             let desk = TextBox::of_kind(NEWER, "RICHEDIT60W");
             "ami likhi".encode_utf16().for_each(|c| desk.plain_character(c));
             desk.select(0, -1);
-            assert!(desk.press(VK_F12));
+            assert!(desk.turn());
             assert_eq!(desk.text(), "আমি লিখি");
             SendMessageW(desk.edit, EM_UNDO, None, None);
             pump();
