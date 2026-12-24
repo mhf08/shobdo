@@ -53,7 +53,7 @@ The user guide is `crates/settings/src/guide.rs`, a page of the Shobdo window. A
 - Windows sends focus notices only to the program in front, so tests hand them to the keyboard directly. A test that waits for a real one fails now and then.
 - Run `install`, `enable` and `uninstall` from an ordinary terminal. Inside a packaged app Windows keeps registry changes for the user in a private copy: the keyboard is then missing from Win+Space, and a check from the same app does not show it.
 - The Shobdo window draws its own buttons (`button_proc`): Windows' drawing fades and shows two texts at once. Pictures of every page: set `LOOK_PICTURE` to a folder and run `cargo test -p settings`.
-- Popups switch the user to English: not solved, see "Known problems" in `README.md`. `cargo run -p bangla_tsf --example popups` shows it and `layouts` prints what Windows knows, both from an ordinary terminal, with the keyboard installed.
+- Popups switched the user to English until 0.4 gave the keyboard a layout with the Bangla language. Windows may use the old one until a restart. `cargo run -p bangla_tsf --example popups` shows it and `layouts` prints what Windows knows, both from an ordinary terminal, with the keyboard installed.
 - The list window has no drop shadow: the shadow alone took 1.5 ms per key.
 - In a real text box a key takes 7 to 13 ms. About 5 ms of that is the box redrawing the word.
 - A pushed tag `v1.2.3` makes GitHub build the installer and a draft release (`release.yml`). Publish only what GitHub built: it has Control Flow Guard, which the toolchain in `.tools` cannot add.
