@@ -13,19 +13,19 @@ const EM_REPLACESEL: u32 = 0x00C2;
 const EM_GETSELTEXT: u32 = 0x0400 + 62;
 const EM_GETOPTIONS: u32 = 0x0400 + 78;
 
-pub fn is_old(context: &ITfContext) -> bool {
-    unsafe { context.GetStatus() }.is_ok_and(|s| s.dwStaticFlags & TF_SS_TRANSITORY != 0)
-}
-
 pub struct OldBox {
     window: HWND,
     rich: bool,
 }
 
 impl OldBox {
-    /// The box the user types in, if its text can be changed.
-    pub fn in_focus() -> Option<OldBox> {
+    /// The box the user types in, if it is such a box and its text can be changed.
+    pub fn of(context: &ITfContext) -> Option<OldBox> {
         unsafe {
+            // Chrome marks its documents in the same way, but has no Windows box.
+            if context.GetStatus().ok()?.dwStaticFlags & TF_SS_TRANSITORY == 0 {
+                return None;
+            }
             let window = GetFocus();
             let class = class_of(window);
             let rich = class.contains("richedit");

@@ -287,3 +287,19 @@ fn f12_works_in_the_boxes_of_older_programs() {
         unsafe { DestroyWindow(old).unwrap() };
     }
 }
+
+/// Chrome marks its documents in the same way, but they are not empty and it has no Windows box.
+#[test]
+fn f12_works_in_chrome() {
+    let desk = TextBox::new();
+    let (page, context, _document) = page(&desk, IS_DEFAULT);
+    page.kind.set(TF_SS_TRANSITORY | TS_SS_NOHIDDENTEXT);
+    page.text.replace("ami".encode_utf16().collect());
+    let window = common::older_box("STATIC");
+    page.caret.set((3, 3));
+    assert!(!desk.press_in(&context, VK_F12), "nothing is selected");
+    page.caret.set((0, 3));
+    assert!(desk.press_in(&context, VK_F12));
+    assert_eq!(page.text(), "আমি");
+    unsafe { DestroyWindow(window).unwrap() };
+}

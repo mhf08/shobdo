@@ -20,7 +20,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use crate::keys::{self, Modifiers};
 use crate::list_window::ListWindow;
 use crate::mode_button::ModeButton;
-use crate::old_box::{is_old, OldBox};
+use crate::old_box::OldBox;
 use crate::{guard, GUID_ENGLISH, GUID_TYPING};
 
 /// The composition of the word being typed.
@@ -518,8 +518,8 @@ impl Service_Impl {
     }
 
     fn has_selection(&self, context: &ITfContext) -> bool {
-        if is_old(context) {
-            return OldBox::in_focus().is_some_and(|b| b.has_selection());
+        if let Some(old) = OldBox::of(context) {
+            return old.has_selection();
         }
         let found = Rc::new(Cell::new(false));
         let (result, document) = (found.clone(), context.clone());
@@ -534,8 +534,7 @@ impl Service_Impl {
     fn turn(&self, context: &ITfContext) {
         self.finish();
         self.read_choices();
-        if is_old(context) {
-            let Some(old) = OldBox::in_focus() else { return };
+        if let Some(old) = OldBox::of(context) {
             let bangla = old.selected(session::MOST_TO_CONVERT).and_then(|text| self.with_session(|s| s.convert(&text)));
             if let Some(bangla) = bangla {
                 old.replace(&bangla);
