@@ -183,7 +183,7 @@ fn every_page_is_drawn() {
             // A move to a screen at 150%, with text in the box and the keyboard on a button.
             click(window, FIRST_NAV);
             SetDlgItemTextW(window, TRY_BOX, &HSTRING::from("আমার বাংলা")).unwrap();
-            let place = RECT { left: 60, top: 10, right: 60 + 1126, bottom: 10 + 890 };
+            let place = RECT { left: 60, top: 10, right: 60 + 1126, bottom: 10 + 1028 };
             SendMessageW(window, WM_DPICHANGED, Some(WPARAM(144 << 16 | 144)), Some(LPARAM(&place as *const _ as isize)));
             let _ = SetFocus(Some(GetDlgItem(Some(window), NUMBER_KEYS).unwrap()));
             SendMessageW(window, WM_CHANGEUISTATE, Some(WPARAM((UISF_HIDEFOCUS as usize) << 16 | UIS_CLEAR as usize)), None);
