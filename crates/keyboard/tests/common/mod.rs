@@ -5,10 +5,10 @@ mod picture;
 #[allow(unused_imports)] // as above
 pub use picture::Picture;
 
-use windows::core::{w, Interface, HSTRING};
+use windows::core::{w, Interface, GUID, HSTRING};
 use windows::Win32::Foundation::*;
 use windows::Win32::System::Com::*;
-use windows::Win32::System::LibraryLoader::{LoadLibraryExW, LOAD_WITH_ALTERED_SEARCH_PATH};
+use windows::Win32::System::LibraryLoader::{GetModuleHandleW, LoadLibraryExW, LOAD_WITH_ALTERED_SEARCH_PATH};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::TextServices::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -55,6 +55,11 @@ impl TextBox {
         unsafe {
             let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
             let manager: ITfThreadMgr = CoCreateInstance(&CLSID_TF_ThreadMgr, None, CLSCTX_INPROC_SERVER).unwrap();
+            // US keys, for this thread only: tests run side by side. The installed Shobdo may be the user's choice now, and
+            // would answer in place of the one tested.
+            let profiles: ITfInputProcessorProfileMgr = CoCreateInstance(&CLSID_TF_InputProcessorProfiles, None, CLSCTX_INPROC_SERVER).unwrap();
+            let none = GUID::zeroed();
+            let _ = profiles.ActivateProfile(TF_PROFILETYPE_KEYBOARDLAYOUT, 0x0409, &none, &none, HKL(0x0409_0409 as *mut _), TF_IPPMF_DONTCARECURRENTINPUTLANGUAGE);
             let app = manager.Activate().unwrap();
             LoadLibraryExW(&HSTRING::from(library), None, LOAD_WITH_ALTERED_SEARCH_PATH).unwrap();
             let style = WS_POPUP | WINDOW_STYLE(ES_MULTILINE as u32);
@@ -64,6 +69,7 @@ impl TextBox {
             let _ = SetFocus(Some(edit));
             pump();
             assert_eq!(GetFocus(), edit);
+            assert!(GetModuleHandleW(w!("bangla_tsf.dll")).is_err(), "the installed keyboard must stay out");
             let service = bangla_tsf::new_text_service_for_tests();
             let client = manager.cast::<ITfClientId>().unwrap().GetClientId(&bangla_tsf::CLSID_KEYBOARD).unwrap();
             service.ActivateEx(&manager, client, 0).unwrap();

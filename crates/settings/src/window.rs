@@ -164,8 +164,8 @@ const CONTROLS: [Control; 46] = [
     control(BEST_GUESS, Settings, Kind::Option(true), w!("Space puts in the best guess"), "Best guess", Area(485, 284, 96, 30)),
     control(EXACT_SPELLING, Settings, Kind::Option(false), w!("Space puts in the exact spelling"), "Exact spelling", Area(581, 284, 116, 30)),
     control(NUMBER_KEYS, Settings, Kind::Switch, w!("Keys 1 to 5 choose a suggestion"), "", Area(RIGHT - 48, 330, 48, 30)),
-    control(KEY_F12, Settings, Kind::Option(true), w!("F12 switches between Bangla and English"), "F12", Area(485, 376, 54, 30)),
-    control(KEY_CTRL_SPACE, Settings, Kind::Option(false), w!("Control and Space switch between Bangla and English"), "Ctrl + Space", Area(539, 376, 102, 30)),
+    control(KEY_CTRL_SPACE, Settings, Kind::Option(true), w!("Control and Space switch between Bangla and English"), "Ctrl + Space", Area(485, 376, 102, 30)),
+    control(KEY_F12, Settings, Kind::Option(false), w!("F12 switches between Bangla and English"), "F12", Area(587, 376, 54, 30)),
     control(KEY_OFF, Settings, Kind::Option(false), w!("No key switches between Bangla and English"), "None", Area(641, 376, 56, 30)),
     control(COMPACT, Settings, Kind::Option(true), w!("Compact list"), "Compact", Area(543, 486, 88, 30)),
     control(LARGE, Settings, Kind::Option(false), w!("Large list"), "Large", Area(631, 486, 66, 30)),
@@ -537,7 +537,7 @@ impl Window {
             number_keys: on(NUMBER_KEYS),
             large_list: on(LARGE),
             theme: if on(THEME_LIGHT) { Theme::Light } else if on(THEME_DARK) { Theme::Dark } else { Theme::Windows },
-            switch_key: if on(KEY_CTRL_SPACE) { SwitchKey::CtrlSpace } else if on(KEY_OFF) { SwitchKey::Off } else { SwitchKey::F12 },
+            switch_key: if on(KEY_F12) { SwitchKey::F12 } else if on(KEY_OFF) { SwitchKey::Off } else { SwitchKey::CtrlSpace },
             remember: on(REMEMBER),
         };
         if choices.save(&self.key).is_err() {
@@ -854,7 +854,7 @@ impl Window {
                 text("Look", Font::Strong, c.word, Area(X, 454, 200, 22));
                 text("Suggestion list", Font::Text, c.word, Area(X, 483, 200, 36));
                 text("Colours", Font::Text, c.word, Area(X, 529, 200, 36));
-                for first in [BEST_GUESS, KEY_F12, COMPACT, THEME_WINDOWS] {
+                for first in [BEST_GUESS, KEY_CTRL_SPACE, COMPACT, THEME_WINDOWS] {
                     let Some(Area(x, y, _, height)) = find(first).map(|c| c.area) else { continue };
                     self.well(dc, self.rect(Area(x - 3, y - 3, RIGHT - x + 3, height + 6)), 18);
                 }

@@ -35,6 +35,9 @@ fn one_key_switches_and_turns_letters_into_bangla() {
             pump();
         };
         says("Bangla");
+        let key = settings::test_key();
+        let f12 = Choices { switch_key: SwitchKey::F12, ..Default::default() };
+        f12.save(&key).unwrap();
 
         // In the middle of a word: the word is finished, and nothing is lost.
         for vk in [VK_A, VK_M, VK_I] {
@@ -99,9 +102,8 @@ fn one_key_switches_and_turns_letters_into_bangla() {
         says("Bangla");
         assert_ne!(english, ink(&button));
 
-        // Another key, or none.
-        let key = settings::test_key();
-        Choices { switch_key: SwitchKey::CtrlSpace, ..Default::default() }.save(&key).unwrap();
+        // Without a choice it is Ctrl and Space. There can also be no key.
+        RegDeleteTreeW(HKEY_CURRENT_USER, &HSTRING::from(&key)).ok().unwrap();
         assert!(!desk.press(VK_F12) && !desk.press(VK_SPACE));
         hold(VK_CONTROL, true);
         assert!(desk.press(VK_SPACE));
@@ -113,7 +115,7 @@ fn one_key_switches_and_turns_letters_into_bangla() {
         hold(VK_CONTROL, false);
         assert!(!desk.press(VK_F12));
         says("Bangla");
-        RegDeleteTreeW(HKEY_CURRENT_USER, &HSTRING::from(&key)).ok().unwrap();
+        f12.save(&key).unwrap();
 
         // A password is never read or changed.
         const EM_SETPASSWORDCHAR: u32 = 0x00CC;
@@ -138,6 +140,7 @@ fn one_key_switches_and_turns_letters_into_bangla() {
             pump();
             assert_eq!(desk.text(), "ami likhi", "one undo brings the letters back");
         }
+        RegDeleteTreeW(HKEY_CURRENT_USER, &HSTRING::from(&key)).ok().unwrap();
     }
 }
 

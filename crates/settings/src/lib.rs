@@ -19,7 +19,17 @@ pub const TIP: &str = "0845:{3C27F1DC-4B61-4026-A548-39035208596E}{7F5A8D06-9974
 
 /// A place for tests, so that they never touch the user's own choices.
 pub fn test_key() -> String {
-    format!("Software\\Shobdo test {}", std::process::id())
+    format!("Software\\Shobdo test {}", test_id())
+}
+
+/// Different in every run. Windows gives the numbers of ended programs to new ones, which would
+/// then find what a broken-off test left behind.
+pub fn test_id() -> u64 {
+    static ID: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *ID.get_or_init(|| {
+        let now = std::time::UNIX_EPOCH.elapsed().map_or(1, |t| t.as_nanos() as u64);
+        now ^ std::process::id() as u64
+    })
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -33,9 +43,9 @@ pub enum Theme {
 /// The key that switches between Bangla and English inside Shobdo.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SwitchKey {
-    /// As in Avro.
-    #[default]
+    /// As in Avro. Not the default: Avro takes the key first, even from other keyboards.
     F12,
+    #[default]
     CtrlSpace,
     Off,
 }
@@ -55,7 +65,7 @@ pub struct Choices {
 
 impl Default for Choices {
     fn default() -> Self {
-        Choices { exact_first: false, number_keys: true, large_list: false, theme: Theme::Windows, switch_key: SwitchKey::F12, remember: true }
+        Choices { exact_first: false, number_keys: true, large_list: false, theme: Theme::Windows, switch_key: SwitchKey::CtrlSpace, remember: true }
     }
 }
 
@@ -86,7 +96,7 @@ impl Choices {
                 _ => normal.theme,
             },
             switch_key: match read("SwitchKey") {
-                Some(1) => SwitchKey::CtrlSpace,
+                Some(0) => SwitchKey::F12,
                 Some(2) => SwitchKey::Off,
                 _ => normal.switch_key,
             },

@@ -659,7 +659,7 @@ impl Service_Impl {
     fn watch_mode(&self, manager: &ITfThreadMgr) {
         let mut name = GUID_ENGLISH;
         if self.keys_sent_directly {
-            name.data1 ^= std::process::id(); // never the user's own switch
+            name = GUID::from_u128(name.to_u128() ^ settings::test_id() as u128); // never the user's own switch
         }
         let me: IUnknown = self.to_interface();
         unsafe {
