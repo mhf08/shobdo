@@ -39,7 +39,7 @@ impl OwnWord {
 
 /// Marks that turn text around or break the line without being seen. A list from a stranger could use
 /// them to show one thing and type another. The joiners U+200C and U+200D are ordinary Bangla.
-fn is_hidden(c: char) -> bool {
+pub(crate) fn is_hidden(c: char) -> bool {
     matches!(c, '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
 

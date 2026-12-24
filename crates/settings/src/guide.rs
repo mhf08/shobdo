@@ -45,6 +45,9 @@ pub const TABS: [(&str, &[Card]); 6] = [
             ("Ctrl+Backspace", "Remove the whole word"),
             ("Esc", "Close the list and keep the word"),
         ]),
+        Card::Rows("Any time", 170, Keys, &[
+            ("F12", "Switch between Bangla and English, or turn the English letters you have selected into Bangla"),
+        ]),
         Card::Rows("Mouse", 170, Plain, &[("Click a suggestion", "Put it in")]),
     ]),
     ("Words", &[
@@ -58,6 +61,7 @@ pub const TABS: [(&str, &[Card]); 6] = [
             ("smile", "Some words and faces also offer an emoji."),
         ]),
         Card::Rows("Your own words", 170, Plain, &[
+            ("Your picks", "Pick another suggestion and it comes first the next time."),
             ("My words", "Add names, places and short forms. A few letters can stand for a whole address."),
         ]),
     ]),
@@ -90,10 +94,10 @@ pub const TABS: [(&str, &[Card]); 6] = [
     ]),
     ("Help", &[
         Card::Rows("If something is wrong", 170, Plain, &[
-            ("English letters", "Press Win and Space and choose Shobdo. If that does not help, reopen the app. In password boxes, English is correct."),
+            ("English letters", "Press F12. If that does not help, press Win and Space and choose Shobdo. If that does not help, reopen the app. In password boxes, English is correct."),
             ("Doubled letters", "Close Avro. Two keyboards are reacting to the same keys."),
             ("No list", "Some words have only one suggestion. The list also stays away in password boxes."),
-            ("Not the right word", "Look further down the list with Tab, or add the word to My words."),
+            ("Not the right word", "Look further down the list with Tab and pick it. The next time it comes first."),
             ("Some older apps", "Shobdo works in 64-bit apps. In a 32-bit app, use English or another keyboard."),
         ]),
     ]),

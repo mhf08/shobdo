@@ -35,12 +35,15 @@ The user guide is `crates/settings/src/guide.rs`, a page of the Shobdo window. A
 2. **Exact spelling equals Avro.** `avro_golden.tsv` comes from Avro's own code. Never edit it to make a test pass.
 3. **A panic never reaches the app.** Every COM entry point goes through `guard`.
 4. **No `RefCell` borrow across a TSF call.** TSF calls back into us at once.
-5. **No logging of keys or text. No network code. No telemetry.**
+5. **No logging of keys or text. No network code. No telemetry.** The one exception is a suggestion the user picked (`settings::picks`): never from password boxes or private windows, and the user can switch it off.
 6. **No GPL code or data.** Record new data in `docs/data-sources.md`.
 7. Bangla ড় ঢ় য় are single code points (U+09DC, U+09DD, U+09DF).
 
 ## Not obvious
 
+- Picks are a file, not in the registry: Windows gives Store apps (Notepad) a private copy of the registry and of any folder they make in AppData, but lets them write to a folder that exists. So only ordinary apps make the folder.
+- Bangla or English is one value for all apps (`GUID_ENGLISH`, a global TSF compartment). It lasts until sign-out. Tests use a name of their own, and all tests of it are one test, because a program has only one.
+- The older RichEdit (`RICHEDIT50W`) cannot undo any word typed over a selection. The newer one can.
 - riti prints and saves nothing here on purpose: it would panic on a damaged file.
 - `keys_sent_directly` exists because Windows accepts a key sink only from an installed keyboard.
 - `finish()` may run one message later than asked. `press_locked` covers the gap.

@@ -4,9 +4,10 @@
 //! The keyboard reads them at the start of each word, so a change works at once.
 
 mod colors;
+pub mod picks;
 pub mod words;
 
-pub use colors::{Colors, DARK, LIGHT};
+pub use colors::{taskbar_is_light, Colors, DARK, LIGHT};
 
 use windows::core::{Result, HSTRING, PCWSTR};
 use windows::Win32::System::Registry::*;
@@ -29,6 +30,16 @@ pub enum Theme {
     Dark,
 }
 
+/// The key that switches between Bangla and English inside Shobdo.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SwitchKey {
+    /// As in Avro.
+    #[default]
+    F12,
+    CtrlSpace,
+    Off,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Choices {
     /// Space puts in the exact Avro spelling, not the best guess.
@@ -37,11 +48,14 @@ pub struct Choices {
     pub number_keys: bool,
     pub large_list: bool,
     pub theme: Theme,
+    pub switch_key: SwitchKey,
+    /// A suggestion the user picks comes first the next time.
+    pub remember: bool,
 }
 
 impl Default for Choices {
     fn default() -> Self {
-        Choices { exact_first: false, number_keys: true, large_list: false, theme: Theme::Windows }
+        Choices { exact_first: false, number_keys: true, large_list: false, theme: Theme::Windows, switch_key: SwitchKey::F12, remember: true }
     }
 }
 
@@ -71,6 +85,12 @@ impl Choices {
                 Some(2) => Theme::Dark,
                 _ => normal.theme,
             },
+            switch_key: match read("SwitchKey") {
+                Some(1) => SwitchKey::CtrlSpace,
+                Some(2) => SwitchKey::Off,
+                _ => normal.switch_key,
+            },
+            remember: yes("Remember", normal.remember),
         }
     }
 
@@ -83,6 +103,8 @@ impl Choices {
                 ("NumberKeys", self.number_keys as u32),
                 ("LargeList", self.large_list as u32),
                 ("Theme", self.theme as u32),
+                ("SwitchKey", self.switch_key as u32),
+                ("Remember", self.remember as u32),
             ];
             let saved = values.iter().try_for_each(|(name, value)| {
                 let name = HSTRING::from(*name);
@@ -112,7 +134,7 @@ mod tests {
     fn choices_survive_saving_and_damage() {
         let key = test_key();
         assert_eq!(Choices::load(&key), Choices::default());
-        let all = Choices { exact_first: true, number_keys: false, large_list: true, theme: Theme::Dark };
+        let all = Choices { exact_first: true, number_keys: false, large_list: true, theme: Theme::Dark, switch_key: SwitchKey::Off, remember: false };
         all.save(&key).unwrap();
         assert_eq!(Choices::load(&key), all);
         unsafe {

@@ -1,6 +1,6 @@
 //! Colours of the suggestion list and the settings window.
 
-use windows::core::w;
+use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::COLORREF;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
@@ -38,6 +38,20 @@ pub const DARK: Colors = Colors {
     chosen_back: rgb(0x2C443B), chosen_word: rgb(0xEAF1EE),
 };
 
+/// The taskbar has a choice of its own.
+pub fn taskbar_is_light() -> bool {
+    is_light(w!("SystemUsesLightTheme"))
+}
+
+fn is_light(what: PCWSTR) -> bool {
+    let (mut light, mut size) = (1u32, 4u32);
+    unsafe {
+        let _ = RegGetValueW(HKEY_CURRENT_USER, w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
+            what, RRF_RT_REG_DWORD, None, Some(&mut light as *mut _ as *mut _), Some(&mut size));
+    }
+    light != 0
+}
+
 impl Colors {
     /// Light or dark as chosen. High contrast colours always win: the user needs them.
     pub fn of(theme: Theme) -> Colors {
@@ -54,10 +68,7 @@ impl Colors {
                 Theme::Dark => return DARK,
                 Theme::Windows => {}
             }
-            let (mut light, mut size) = (1u32, 4u32);
-            let _ = RegGetValueW(HKEY_CURRENT_USER, w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
-                w!("AppsUseLightTheme"), RRF_RT_REG_DWORD, None, Some(&mut light as *mut _ as *mut _), Some(&mut size));
-            if light == 0 { DARK } else { LIGHT }
+            if is_light(w!("AppsUseLightTheme")) { LIGHT } else { DARK }
         }
     }
 

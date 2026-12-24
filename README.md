@@ -13,6 +13,8 @@ Type `ami banglay likhi` and get **আমি বাংলায় লিখি*
 - **Suggestions at the cursor.** Take one with Space, Tab, the keys 1 to 5 or the mouse. Number 5 is always the English you typed.
 - **Your spelling when you want it.** A capital letter, as in `baRi`, gives exactly what you spelled: বাড়ি.
 - **English words and short forms.** `meeting` gives মিটিং, and `SSC` gives এসএসসি.
+- **One key for English.** F12 switches between Bangla and English. Forgot to switch? Select `ami valo achi`, press F12, and it becomes আমি ভালো আছি.
+- **It remembers your picks.** The suggestion you choose comes first the next time.
 - **Your own words.** Add names, places, or a few letters that stand for a whole address.
 - **Light and private.** About 3 MB, no internet, no account, no tracking.
 
@@ -41,7 +43,7 @@ The full guide, with every letter, is inside the app: open **Shobdo** from the S
 
 - **If popups switch you back to English,** restart Windows once after installing. Until then, press **Win + Space** to return to Shobdo.
 - **32-bit apps** do not get the keyboard. Use another keyboard there.
-- **Shobdo does not learn from your typing yet.** The first suggestion is not always the best one.
+- **The first suggestion is not always the best one.** Pick the right one and it comes first the next time.
 - **ARM computers** are not supported.
 
 ## Feedback
@@ -50,7 +52,7 @@ Tell us about [a problem, a missing word or an idea](../../issues/new/choose). T
 
 ## Privacy
 
-Shobdo has no network code: a test checks the finished files for it. It does not store or send what you type. Your settings and your own words are kept in your Windows account on your PC. "Send feedback" only opens a web page in your browser, and adds nothing about you or your PC.
+Shobdo has no network code: a test checks the finished files for it. It sends nothing and does not record what you type. It keeps only your settings, your own words, and the suggestions you pick from the list, with the letters you typed for them. They stay in your Windows account on your PC. Picks are never kept in password boxes or in private browser windows that Windows knows about, and you can switch this off or forget them under **My words**. "Send feedback" only opens a web page in your browser, and adds nothing about you or your PC.
 
 ## Build it yourself
 

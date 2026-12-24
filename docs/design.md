@@ -52,7 +52,7 @@ A public test with 9,116 words that other people wrote in English letters (Daksh
 ## Safety
 
 - A mistake must not close the app: every place where Windows calls the keyboard catches a panic.
-- No composition and no suggestions in password boxes. No log of keys or text, not even in test builds.
+- No composition and no suggestions in password boxes. No log of keys or text, not even in test builds. The one thing kept is a suggestion the user picked, with its letters: a file in the user's own folder, not in private windows, and only while the user wants it.
 - The installer starts with ordinary rights. Only the part that writes to Program Files and registers the keyboard asks for more.
 
 ## Choices

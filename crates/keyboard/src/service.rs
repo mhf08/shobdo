@@ -8,7 +8,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use session::{Effect, Key, Session};
-use settings::Choices;
+use settings::{picks, Choices, SwitchKey};
 use windows::core::{implement, ComObject, IUnknown, IUnknownImpl, Interface, Ref, Result, BOOL, BSTR, GUID};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::ClientToScreen;
@@ -19,7 +19,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 use crate::keys::{self, Modifiers};
 use crate::list_window::ListWindow;
-use crate::{guard, GUID_TYPING};
+use crate::mode_button::ModeButton;
+use crate::{guard, GUID_ENGLISH, GUID_TYPING};
 
 /// The composition of the word being typed.
 #[derive(Clone)]
@@ -40,6 +41,7 @@ struct Word {
     ITfCompositionSink,
     ITfTextEditSink,
     ITfTextLayoutSink,
+    ITfCompartmentEventSink,
     ITfDisplayAttributeProvider
 )]
 #[derive(Default)]
@@ -57,6 +59,12 @@ pub struct Service {
     choices: Cell<Choices>,
     /// The user's own words as last read, to see whether they changed.
     own_words: RefCell<Vec<u8>>,
+    /// The file with picked suggestions as last read. `None`: they are not used.
+    picks: Cell<Option<picks::Stamp>>,
+    /// Says whether Shobdo types English now, the same for all apps.
+    mode: RefCell<Option<ITfCompartment>>,
+    mode_sink: Cell<Option<u32>>,
+    button: RefCell<Option<ComObject<ModeButton>>>,
     /// Tests send keys straight to us: Windows accepts a key sink only from an
     /// installed keyboard.
     keys_sent_directly: bool,
@@ -97,6 +105,39 @@ impl Service_Impl {
         if let Some(session) = self.session.borrow_mut().as_mut() {
             session.end();
         }
+        self.save_learned();
+    }
+
+    /// Keeps a suggestion the user has just picked.
+    fn save_learned(&self) {
+        let learned = self.session.borrow_mut().as_mut().and_then(Session::take_learned);
+        if let Some((typed, word)) = learned {
+            // Without it only the order of the suggestions stays as it was.
+            let _ = picks::add(&self.key(), &typed, &word);
+        }
+    }
+
+    fn key(&self) -> String {
+        if self.keys_sent_directly { settings::test_key() } else { settings::KEY.to_owned() }
+    }
+
+    /// Everything the user may have changed since the last word.
+    fn read_choices(&self) {
+        let key = self.key();
+        let choices = Choices::load(&key);
+        self.choices.set(choices);
+        self.with_session(|s| s.set_choices(choices.exact_first, choices.number_keys));
+        let own = settings::words::read(&key);
+        if own != *self.own_words.borrow() {
+            let words: Vec<_> = settings::words::parse(&own).into_iter().map(|w| (w.typed, w.bangla)).collect();
+            self.with_session(|s| s.set_own_words(&words));
+            self.own_words.replace(own);
+        }
+        let now = choices.remember.then(|| picks::stamp(&key));
+        if now != self.picks.replace(now) {
+            let known = if choices.remember { picks::load(&key) } else { Vec::new() };
+            self.with_session(|s| s.set_picks(known));
+        }
     }
 
     /// Runs `f` with a lock on the document: now if possible, else soon.
@@ -118,7 +159,7 @@ impl Service_Impl {
             Some(session) => session.takes(key),
             None => matches!(key, Key::Text(_) | Key::Digit(_)),
         };
-        takes && (self.current().is_some() || self.may_type_in(context))
+        takes && (self.current().is_some() || !self.types_english() && self.may_type_in(context))
     }
 
     /// Returns whether the key was used. `plain` is what it types without a Bangla keyboard.
@@ -153,24 +194,20 @@ impl Service_Impl {
         }
         if !self.with_session(|s| s.is_active()) {
             // `may_type_in` could not ask if the app was busy. The app no longer gets this key, so type it plainly.
-            if !plain.is_empty() && asks_for_password(context, ec).unwrap_or(false) {
+            let kinds = kinds_of_text(context, ec);
+            if !plain.is_empty() && is_password(&kinds) {
                 let text: Vec<u16> = plain.encode_utf16().collect();
                 let place = unsafe { context.cast::<ITfInsertAtSelection>()?.InsertTextAtSelection(ec, INSERT_TEXT_AT_SELECTION_FLAGS(0), &text)? };
                 self.put_caret_after(context, ec, &place)?;
                 return Ok(true);
             }
-            let key = if self.keys_sent_directly { settings::test_key() } else { settings::KEY.to_owned() };
-            let choices = Choices::load(&key);
-            self.choices.set(choices);
-            self.with_session(|s| s.set_choices(choices.exact_first, choices.number_keys));
-            let own = settings::words::read(&key);
-            if own != *self.own_words.borrow() {
-                let words: Vec<_> = settings::words::parse(&own).into_iter().map(|w| (w.typed, w.bangla)).collect();
-                self.with_session(|s| s.set_own_words(&words));
-                self.own_words.replace(own);
-            }
+            self.read_choices();
+            // Browsers mark their private windows. Nothing from there may be kept.
+            let learning = self.choices.get().remember && !kinds.contains(&IS_PRIVATE);
+            self.with_session(|s| s.set_learning(learning));
         }
         let effect = self.with_session(|s| s.press(key));
+        self.save_learned();
         if effect == Effect::None {
             return Ok(false);
         }
@@ -236,13 +273,7 @@ impl Service_Impl {
         unsafe {
             let caret = range.Clone()?;
             caret.Collapse(ec, TF_ANCHOR_END)?;
-            let mut selection = TF_SELECTION {
-                range: std::mem::ManuallyDrop::new(Some(caret)),
-                style: TF_SELECTIONSTYLE { ase: TF_AE_NONE, fInterimChar: false.into() },
-            };
-            let moved = context.SetSelection(ec, std::slice::from_ref(&selection));
-            std::mem::ManuallyDrop::drop(&mut selection.range);
-            moved
+            select(context, ec, &caret)
         }
     }
 
@@ -303,6 +334,7 @@ impl Service_Impl {
         let _ = self.edit(&word.context.clone(), TF_ES_READWRITE, move |me, ec| {
             if me.current().is_some_and(|now| now.id == word.id) {
                 let effect = me.with_session(|s| s.pick(index));
+                me.save_learned();
                 me.apply(&word.context, ec, effect)?;
             }
             Ok(())
@@ -355,6 +387,18 @@ fn selection(context: &ITfContext, ec: u32) -> Result<ITfRange> {
     }
 }
 
+fn select(context: &ITfContext, ec: u32, range: &ITfRange) -> Result<()> {
+    let mut selection = TF_SELECTION {
+        range: std::mem::ManuallyDrop::new(Some(range.clone())),
+        style: TF_SELECTIONSTYLE { ase: TF_AE_NONE, fInterimChar: false.into() },
+    };
+    unsafe {
+        let moved = context.SetSelection(ec, std::slice::from_ref(&selection));
+        std::mem::ManuallyDrop::drop(&mut selection.range);
+        moved
+    }
+}
+
 fn caret_at_end(word: &Word, ec: u32) -> Result<bool> {
     let caret = selection(&word.context, ec)?;
     unsafe {
@@ -384,7 +428,7 @@ impl Service_Impl {
         let password = Rc::new(Cell::new(false));
         let (found, document) = (password.clone(), context.clone());
         let _ = self.edit(context, TF_ES_READ, move |_, ec| {
-            found.set(asks_for_password(&document, ec).unwrap_or(false));
+            found.set(is_password(&kinds_of_text(&document, ec)));
             Ok(())
         });
         !password.get()
@@ -399,20 +443,114 @@ fn focus_is_password_box() -> bool {
     }
 }
 
-fn asks_for_password(context: &ITfContext, ec: u32) -> Result<bool> {
-    unsafe {
+/// What the app says the text at the caret is for. Empty if it does not say.
+fn kinds_of_text(context: &ITfContext, ec: u32) -> Vec<InputScope> {
+    let ask = || unsafe {
         let value = context.GetAppProperty(&GUID_PROP_INPUTSCOPE)?.GetValue(ec, &selection(context, ec)?)?;
         let scope: ITfInputScope = IUnknown::try_from(&value)?.cast()?;
         let (mut scopes, mut count) = (std::ptr::null_mut(), 0);
         scope.GetInputScopes(&mut scopes, &mut count)?;
         if scopes.is_null() {
-            return Ok(false);
+            return Ok(Vec::new());
         }
-        let password = std::slice::from_raw_parts(scopes, count as usize)
-            .iter()
-            .any(|s| [IS_PASSWORD, IS_NUMERIC_PASSWORD, IS_NUMERIC_PIN, IS_ALPHANUMERIC_PIN, IS_ALPHANUMERIC_PIN_SET].contains(s));
+        let kinds = std::slice::from_raw_parts(scopes, count as usize).to_vec();
         CoTaskMemFree(Some(scopes as *const _));
-        Ok(password)
+        Ok(kinds)
+    };
+    let kinds: Result<Vec<InputScope>> = ask();
+    kinds.unwrap_or_default()
+}
+
+fn is_password(kinds: &[InputScope]) -> bool {
+    kinds.iter().any(|k| [IS_PASSWORD, IS_NUMERIC_PASSWORD, IS_NUMERIC_PIN, IS_ALPHANUMERIC_PIN, IS_ALPHANUMERIC_PIN_SET].contains(k))
+}
+
+// ---- Bangla or English ----------------------------------------------------
+
+impl Service_Impl {
+    fn types_english(&self) -> bool {
+        let mode = self.mode.borrow().clone();
+        mode.and_then(|m| unsafe { m.GetValue() }.ok()).is_some_and(|v| i32::try_from(&v).is_ok_and(|v| v != 0))
+    }
+
+    fn set_english(&self, english: bool) {
+        let mode = self.mode.borrow().clone();
+        if let Some(mode) = mode {
+            unsafe { let _ = mode.SetValue(self.client.get(), &VARIANT::from(english as i32)); }
+        }
+    }
+
+    fn is_switch_key(&self, vk: u16, m: Modifiers) -> bool {
+        use windows::Win32::UI::Input::KeyboardAndMouse::{VIRTUAL_KEY, VK_F12, VK_SPACE};
+        let key = match VIRTUAL_KEY(vk) {
+            VK_F12 if !m.ctrl => SwitchKey::F12,
+            VK_SPACE if m.ctrl => SwitchKey::CtrlSpace,
+            _ => return false,
+        };
+        !m.shift && !m.alt && !m.win && Choices::load(&self.key()).switch_key == key
+    }
+
+    /// Turns selected English letters into Bangla. Without any, switches between the two.
+    fn switch(&self, context: &ITfContext) {
+        self.finish();
+        let (done, document) = (Rc::new(Cell::new(false)), context.clone());
+        let ran = done.clone();
+        let _ = self.edit(context, TF_ES_READWRITE, move |me, ec| {
+            ran.set(true);
+            let turned = me.turn_selection(&document, ec).unwrap_or(false);
+            me.set_english(!turned && !me.types_english());
+            me.say_mode(&document, ec);
+            Ok(())
+        });
+        // The app may still do it later. It has only refused if nothing is waiting.
+        if !done.get() && Rc::strong_count(&done) == 1 {
+            self.set_english(!self.types_english());
+        }
+    }
+
+    fn turn_selection(&self, context: &ITfContext, ec: u32) -> Result<bool> {
+        let range = selection(context, ec)?;
+        unsafe {
+            if range.IsEmpty(ec)?.as_bool() || is_password(&kinds_of_text(context, ec)) {
+                return Ok(false);
+            }
+            let (mut text, mut length) = (vec![0u16; session::MOST_TO_CONVERT + 1], 0);
+            range.GetText(ec, 0, &mut text, &mut length)?;
+            // The space or line end after the last word is often selected, too. It stays in the document.
+            let Ok(text) = String::from_utf16(&text[..length as usize]) else { return Ok(false) };
+            let words = text.trim_end();
+            self.read_choices();
+            let Some(bangla) = self.with_session(|s| s.convert(words)) else { return Ok(false) };
+            let mut moved = 0;
+            range.ShiftEnd(ec, -(text[words.len()..].encode_utf16().count() as i32), &mut moved, std::ptr::null())?;
+            select(context, ec, &range)?;
+            // Put in like a typed word, because apps can undo that.
+            let shown = self.show(context, ec, &bangla);
+            self.end_word(ec);
+            shown?;
+            Ok(true)
+        }
+    }
+
+    /// The new language, next to the caret for a moment.
+    fn say_mode(&self, context: &ITfContext, ec: u32) {
+        let place = selection(context, ec).ok().and_then(|range| place_of(context, &range, ec));
+        if let (Some(place), Some(list)) = (place, self.list_window()) {
+            list.say(if self.types_english() { "English" } else { "বাংলা" }, place, Choices::load(&self.key()));
+        }
+    }
+}
+
+impl ITfCompartmentEventSink_Impl for Service_Impl {
+    /// Another app, or this one, switched.
+    fn OnChange(&self, _: *const GUID) -> Result<()> {
+        guard(|| {
+            let button = self.button.borrow().clone();
+            if let Some(button) = button {
+                button.refresh();
+            }
+        });
+        Ok(())
     }
 }
 
@@ -428,29 +566,34 @@ impl Service_Impl {
 
     fn update_list(&self, ec: u32) {
         let (rows, page) = self.with_session(|s| (s.rows(), s.page()));
-        let place = self.current().filter(|_| rows.len() > 1).and_then(|word| place_of(&word, ec));
+        let place = self.current().filter(|_| rows.len() > 1).and_then(|word| {
+            let range = unsafe { word.composition.GetRange() }.ok()?;
+            place_of(&word.context, &range, ec)
+        });
         let Some(place) = place else { return self.hide_list() };
+        if let Some(list) = self.list_window() {
+            list.show(rows, page, place, self.choices.get());
+        }
+    }
+
+    fn list_window(&self) -> Option<Rc<ListWindow>> {
         let existing = self.list.borrow().clone();
-        let list = existing.or_else(|| {
+        existing.or_else(|| {
             let me: ComObject<Service> = self.to_object();
             let list = Rc::new(ListWindow::new(move |index| me.pick(index)).ok()?);
             self.list.replace(Some(list.clone()));
             Some(list)
-        });
-        if let Some(list) = list {
-            list.show(rows, page, place, self.choices.get());
-        }
+        })
     }
 }
 
-/// Screen position of the word.
-fn place_of(word: &Word, ec: u32) -> Option<RECT> {
+/// Screen position of a word or the caret.
+fn place_of(context: &ITfContext, range: &ITfRange, ec: u32) -> Option<RECT> {
     unsafe {
         let mut place = RECT::default();
         let mut clipped = BOOL::default();
-        let asked = (|| {
-            let range = word.composition.GetRange()?;
-            word.context.GetActiveView()?.GetTextExt(ec, &range, &mut place, &mut clipped)
+        let asked: Result<()> = (|| {
+            context.GetActiveView()?.GetTextExt(ec, range, &mut place, &mut clipped)
         })();
         if asked.is_ok() && place.bottom > place.top {
             return Some(place);
@@ -490,11 +633,50 @@ impl ITfTextInputProcessor_Impl for Service_Impl {
                     }
                 }
             }
+            unsafe {
+                if let Some(button) = self.button.take() {
+                    if let Ok(bar) = manager.cast::<ITfLangBarItemMgr>() {
+                        let _ = bar.RemoveItem(&button.to_interface::<ITfLangBarItemButton>());
+                    }
+                    button.close();
+                }
+                if let (Some(mode), Some(cookie)) = (self.mode.take(), self.mode_sink.take()) {
+                    let _ = mode.cast::<ITfSource>().and_then(|s| s.UnadviseSink(cookie));
+                }
+            }
             // The list holds a reference to us; dropping it breaks the cycle.
             drop(self.list.take());
             drop(self.session.take());
+            self.own_words.take();
+            self.picks.take();
         });
         Ok(())
+    }
+}
+
+impl Service_Impl {
+    /// Without this only the switch between Bangla and English is lost.
+    fn watch_mode(&self, manager: &ITfThreadMgr) {
+        let mut name = GUID_ENGLISH;
+        if self.keys_sent_directly {
+            name.data1 ^= std::process::id(); // never the user's own switch
+        }
+        let me: IUnknown = self.to_interface();
+        unsafe {
+            let Ok(mode) = manager.GetGlobalCompartment().and_then(|all| all.GetCompartment(&name)) else { return };
+            self.mode_sink.set(mode.cast::<ITfSource>().and_then(|s| s.AdviseSink(&ITfCompartmentEventSink::IID, &me)).ok());
+            self.mode.replace(Some(mode));
+            let (asked, switched): (ComObject<Service>, ComObject<Service>) = (self.to_object(), self.to_object());
+            let button = ComObject::new(ModeButton::new(move || asked.types_english(), move || {
+                switched.finish();
+                switched.set_english(!switched.types_english());
+            }));
+            if manager.cast::<ITfLangBarItemMgr>().and_then(|bar| bar.AddItem(&button.to_interface::<ITfLangBarItemButton>())).is_ok() {
+                self.button.replace(Some(button));
+            } else {
+                button.close();
+            }
+        }
     }
 }
 
@@ -515,6 +697,7 @@ impl ITfTextInputProcessorEx_Impl for Service_Impl {
                 let cookie = source.AdviseSink(&sink, &me)?;
                 self.sinks.borrow_mut().push(cookie);
             }
+            self.watch_mode(&manager);
             if self.keys_sent_directly {
                 return Ok(());
             }
@@ -540,7 +723,11 @@ impl ITfKeyEventSink_Impl for Service_Impl {
     fn OnTestKeyDown(&self, context: Ref<'_, ITfContext>, key: WPARAM, _: LPARAM) -> Result<BOOL> {
         let used = guard(|| {
             let Some(context) = context.as_ref() else { return false };
-            let key = keys::read(key.0 as u16, Modifiers::now());
+            let (vk, modifiers) = (key.0 as u16, Modifiers::now());
+            if self.is_switch_key(vk, modifiers) && self.may_type_in(context) {
+                return true;
+            }
+            let key = keys::read(vk, modifiers);
             let wants = self.wants(context, key);
             if !wants && key != Key::Ignore {
                 // The app gets this key, after the word is safely finished.
@@ -551,10 +738,17 @@ impl ITfKeyEventSink_Impl for Service_Impl {
         Ok(used.unwrap_or(false).into())
     }
 
-    fn OnKeyDown(&self, context: Ref<'_, ITfContext>, key: WPARAM, _: LPARAM) -> Result<BOOL> {
+    fn OnKeyDown(&self, context: Ref<'_, ITfContext>, key: WPARAM, about: LPARAM) -> Result<BOOL> {
         let used = guard(|| {
             let Some(context) = context.as_ref() else { return false };
             let (vk, modifiers) = (key.0 as u16, Modifiers::now());
+            if self.is_switch_key(vk, modifiers) && self.may_type_in(context) {
+                const HELD_DOWN: isize = 1 << 30;
+                if about.0 & HELD_DOWN == 0 {
+                    self.switch(context);
+                }
+                return true;
+            }
             let key = keys::read(vk, modifiers);
             if self.wants(context, key) {
                 return self.press(context, key, keys::plain(vk, modifiers));

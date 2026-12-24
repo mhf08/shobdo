@@ -76,6 +76,12 @@ fn every_choice_is_saved_and_the_window_follows_the_colours() {
         assert_eq!(click(BEST_GUESS), Choices { number_keys: false, large_list: false, ..start });
         assert_eq!(click(NUMBER_KEYS), Choices { large_list: false, ..start });
         look(window, "settings-light");
+        let calm = Choices { large_list: false, ..start };
+        assert_eq!(click(KEY_CTRL_SPACE), Choices { switch_key: SwitchKey::CtrlSpace, ..calm });
+        assert_eq!(click(KEY_OFF), Choices { switch_key: SwitchKey::Off, ..calm });
+        assert_eq!(click(KEY_F12), calm);
+        assert_eq!(click(REMEMBER), Choices { remember: false, ..calm });
+        assert_eq!(click(REMEMBER), calm);
 
         // At once, without reopening.
         assert_eq!(click(THEME_DARK).theme, Theme::Dark);

@@ -1,5 +1,12 @@
 # Changes
 
+## 0.5
+
+- **One key for Bangla and English.** Press F12, as in Avro. A small sign at the caret and an icon next to the clock (অ or A) show which one is on. In Settings you can choose Ctrl + Space, or no key.
+- **Typed in English by mistake?** Select the letters and press the same key: `ami valo achi` becomes আমি ভালো আছি.
+- **Shobdo remembers what you pick.** Choose another suggestion once, and it comes first the next time. This stays on your PC, never happens in private browser windows, and can be switched off or forgotten under My words.
+- A single digit is a number again: `5` gives ৫, not পাঁচ.
+
 ## 0.4.1
 
 Safer in a few rare cases. Everyone should update.

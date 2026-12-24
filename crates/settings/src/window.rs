@@ -25,7 +25,7 @@ use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass, ShellExecute
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 use settings::words::{self, OwnWord};
-use settings::{Choices, Colors, Theme};
+use settings::{picks, Choices, Colors, SwitchKey, Theme};
 
 #[path = "draw.rs"]
 mod draw;
@@ -43,7 +43,7 @@ const STYLE: WINDOW_STYLE = WINDOW_STYLE(WS_CAPTION.0 | WS_SYSMENU.0 | WS_MINIMI
 
 // Sizes in pixels at 96 dpi.
 const WIDTH: i32 = 740;
-const HEIGHT: i32 = 564;
+const HEIGHT: i32 = 610;
 const RAIL: i32 = 24;
 /// Cards, and what is inside them.
 const CARD_X: i32 = 172;
@@ -81,6 +81,11 @@ pub const LARGE: i32 = 105;
 pub const THEME_WINDOWS: i32 = 106;
 pub const THEME_LIGHT: i32 = 107;
 pub const THEME_DARK: i32 = 108;
+pub const KEY_F12: i32 = 109;
+pub const KEY_CTRL_SPACE: i32 = 110;
+pub const KEY_OFF: i32 = 111;
+pub const REMEMBER: i32 = 127;
+const FORGET: i32 = 128;
 pub const BANGLA_BOX: i32 = 120;
 pub const TYPED_BOX: i32 = 121;
 pub const ADD: i32 = 122;
@@ -148,22 +153,25 @@ const TYPED: Area = Area(498 + 14, 95, 102, 24);
 
 use Page::*;
 /// In the order of the Tab key.
-const CONTROLS: [Control; 40] = [
+const CONTROLS: [Control; 46] = [
     nav(FIRST_NAV, w!("Settings"), "Settings"),
     nav(FIRST_NAV + 1, w!("My words"), "My words"),
     nav(FIRST_NAV + 2, w!("Guide"), "Guide"),
     nav(LAST_NAV, w!("About"), "About"),
-    Control { id: ADD_KEYBOARD, page: None, kind: Kind::Link, name: w!("Add Shobdo to your keyboard list"), shown: "Add it", area: Area(RAIL, 524, 60, 22) },
+    Control { id: ADD_KEYBOARD, page: None, kind: Kind::Link, name: w!("Add Shobdo to your keyboard list"), shown: "Add it", area: Area(RAIL, 570, 60, 22) },
     control(0, Settings, Kind::Label, w!("Try it here. The list beside it follows your choices."), "", Area(X + 4, 122, 270, 40)),
     control(TRY_BOX, Settings, Kind::BanglaBox, w!(""), "", TRY),
     control(BEST_GUESS, Settings, Kind::Option(true), w!("Space puts in the best guess"), "Best guess", Area(485, 284, 96, 30)),
     control(EXACT_SPELLING, Settings, Kind::Option(false), w!("Space puts in the exact spelling"), "Exact spelling", Area(581, 284, 116, 30)),
     control(NUMBER_KEYS, Settings, Kind::Switch, w!("Keys 1 to 5 choose a suggestion"), "", Area(RIGHT - 48, 330, 48, 30)),
-    control(COMPACT, Settings, Kind::Option(true), w!("Compact list"), "Compact", Area(543, 440, 88, 30)),
-    control(LARGE, Settings, Kind::Option(false), w!("Large list"), "Large", Area(631, 440, 66, 30)),
-    control(THEME_WINDOWS, Settings, Kind::Option(true), w!("Colours same as Windows"), "Same as Windows", Area(431, 486, 142, 30)),
-    control(THEME_LIGHT, Settings, Kind::Option(false), w!("Light colours"), "Light", Area(573, 486, 62, 30)),
-    control(THEME_DARK, Settings, Kind::Option(false), w!("Dark colours"), "Dark", Area(635, 486, 62, 30)),
+    control(KEY_F12, Settings, Kind::Option(true), w!("F12 switches between Bangla and English"), "F12", Area(485, 376, 54, 30)),
+    control(KEY_CTRL_SPACE, Settings, Kind::Option(false), w!("Control and Space switch between Bangla and English"), "Ctrl + Space", Area(539, 376, 102, 30)),
+    control(KEY_OFF, Settings, Kind::Option(false), w!("No key switches between Bangla and English"), "None", Area(641, 376, 56, 30)),
+    control(COMPACT, Settings, Kind::Option(true), w!("Compact list"), "Compact", Area(543, 486, 88, 30)),
+    control(LARGE, Settings, Kind::Option(false), w!("Large list"), "Large", Area(631, 486, 66, 30)),
+    control(THEME_WINDOWS, Settings, Kind::Option(true), w!("Colours same as Windows"), "Same as Windows", Area(431, 532, 142, 30)),
+    control(THEME_LIGHT, Settings, Kind::Option(false), w!("Light colours"), "Light", Area(573, 532, 62, 30)),
+    control(THEME_DARK, Settings, Kind::Option(false), w!("Dark colours"), "Dark", Area(635, 532, 62, 30)),
     control(0, Words, Kind::Label, w!("Bangla word or phrase"), "", Area(X, 60, 290, 20)),
     control(BANGLA_BOX, Words, Kind::BanglaBox, w!(""), "", BANGLA),
     control(0, Words, Kind::Label, w!("You type"), "", Area(498, 60, 130, 20)),
@@ -174,6 +182,8 @@ const CONTROLS: [Control; 40] = [
     control(UNDO, Words, Kind::Link, w!("Undo"), "Undo", Area(410, 510, 60, 32)),
     control(LOAD, Words, Kind::Button(false), w!("Load from file"), "Load from file", Area(480, 508, 124, 36)),
     control(SAVE, Words, Kind::Button(false), w!("Save to file"), "Save to file", Area(612, 508, 108, 36)),
+    control(REMEMBER, Words, Kind::Switch, w!("Remember the suggestions I pick"), "", Area(RIGHT - 48, 561, 48, 30)),
+    control(FORGET, Words, Kind::Link, w!("Forget all picks"), "Forget all", Area(560, 561, 80, 30)),
     tab(FIRST_TAB, w!("Start"), "Start", 168, 50),
     tab(FIRST_TAB + 1, w!("Keys"), "Keys", 226, 46),
     tab(FIRST_TAB + 2, w!("Words"), "Words", 280, 56),
@@ -181,14 +191,15 @@ const CONTROLS: [Control; 40] = [
     tab(FIRST_TAB + 4, w!("Signs"), "Signs", 412, 52),
     tab(FIRST_TAB + 5, w!("Help"), "Help", 472, 48),
     control(READER, Guide, Kind::Reader, w!(""), "", Area(CARD_X - 10, GUIDE_TOP - 4, CARD_WIDTH + 20, HEIGHT - GUIDE_TOP + 4)),
-    control(0, About, Kind::Reader, w!("Shobdo works without the internet. It never stores or sends what you type. Your own words and choices stay on this PC. Thanks to Avro Keyboard and to riti from OpenBangla."), "", Area(CARD_X - 10, 50, CARD_WIDTH + 20, 310)),
+    control(0, About, Kind::Reader, w!("Shobdo works without the internet. It sends nothing. Your own words, the suggestions you pick and your settings stay on this PC. Thanks to Avro Keyboard and to riti from OpenBangla."), "", Area(CARD_X - 10, 50, CARD_WIDTH + 20, 310)),
     control(LICENCES, About, Kind::Link, w!("Licences"), "Licences", Area(X - 4, 380, 66, 26)),
     control(FEEDBACK, About, Kind::Link, w!("Send feedback. Opens a web page in your browser."), "Send feedback", Area(X - 4, 454, 110, 26)),
     control(0, Welcome, Kind::Reader, w!("1. Close Avro. Both keyboards would react to every key. 2. Press Win and Space until you see Shobdo. 3. Type shundor, then press Space."), "", Area(CARD_X - 10, 44, CARD_WIDTH + 20, 162)),
     control(0, Welcome, Kind::Label, w!("Tab moves down the list. Number 5 keeps the English."), "", Area(X + 46, 252, 400, 20)),
     control(TRY_BOX + 1000, Welcome, Kind::BanglaBox, w!(""), "", Area(X + 46 + 14, 294, 250, 30)),
-    control(START, Welcome, Kind::Button(true), w!("Start writing"), "Start writing", Area(604, 508, 116, 36)),
+    control(START, Welcome, Kind::Button(true), w!("Start writing"), "Start writing", Area(604, 554, 116, 36)),
     control(0, Settings, Kind::Label, w!("Turn off to type digits right after a word"), "", Area(X, 347, 300, 20)),
+    control(0, Settings, Kind::Label, w!("Also turns selected English letters into Bangla"), "", Area(X, 393, 290, 20)),
 ];
 pub const WELCOME_BOX: i32 = TRY_BOX + 1000;
 
@@ -204,6 +215,8 @@ struct Window {
     large_logo: Cell<HICON>,
     listed: Cell<bool>,
     avro: Cell<bool>,
+    /// How many picked suggestions are remembered.
+    picked: Cell<usize>,
     words: RefCell<Vec<OwnWord>>,
     /// The word being changed.
     changing: Cell<Option<usize>>,
@@ -271,6 +284,7 @@ pub fn open(key: &str, page: Page) -> Result<HWND> {
             large_logo: Cell::default(),
             listed: Cell::new(system::in_keyboard_list()),
             avro: Cell::new(system::avro_is_running()),
+            picked: Cell::new(0),
             words: RefCell::new(words::parse(&words::read(key))),
             changing: Cell::new(None),
             removed: RefCell::default(),
@@ -397,6 +411,7 @@ impl Window {
             && match c.id {
                 ADD_KEYBOARD => !self.listed.get(),
                 UNDO => self.removed.borrow().is_some(),
+                FORGET => self.picked.get() > 0,
                 WORD_LIST => !self.words.borrow().is_empty(),
                 _ => true,
             }
@@ -416,6 +431,7 @@ impl Window {
         self.changing.set(None);
         self.removed.replace(None);
         self.news.replace(None);
+        self.picked.set(picks::load(&self.key).into_iter().map(|(typed, _)| typed).collect::<std::collections::HashSet<_>>().len());
         for id in FIRST_NAV..=LAST_NAV {
             let on = id - FIRST_NAV == page as i32;
             let _ = CheckDlgButton(hwnd, id, if on { BST_CHECKED } else { BST_UNCHECKED });
@@ -502,8 +518,14 @@ impl Window {
                 Theme::Light => THEME_LIGHT,
                 Theme::Dark => THEME_DARK,
             },
+            match c.switch_key {
+                SwitchKey::F12 => KEY_F12,
+                SwitchKey::CtrlSpace => KEY_CTRL_SPACE,
+                SwitchKey::Off => KEY_OFF,
+            },
+            if c.remember { REMEMBER } else { 0 },
         ];
-        for id in BEST_GUESS..=THEME_DARK {
+        for id in (BEST_GUESS..=KEY_OFF).chain([REMEMBER]) {
             let _ = CheckDlgButton(hwnd, id, if on.contains(&id) { BST_CHECKED } else { BST_UNCHECKED });
         }
     }
@@ -515,6 +537,8 @@ impl Window {
             number_keys: on(NUMBER_KEYS),
             large_list: on(LARGE),
             theme: if on(THEME_LIGHT) { Theme::Light } else if on(THEME_DARK) { Theme::Dark } else { Theme::Windows },
+            switch_key: if on(KEY_CTRL_SPACE) { SwitchKey::CtrlSpace } else if on(KEY_OFF) { SwitchKey::Off } else { SwitchKey::F12 },
+            remember: on(REMEMBER),
         };
         if choices.save(&self.key).is_err() {
             MessageBoxW(Some(hwnd), w!("Windows did not let Shobdo save this choice."), TITLE, MB_ICONWARNING);
@@ -527,6 +551,13 @@ impl Window {
         } else {
             let _ = InvalidateRect(Some(hwnd), Some(&self.rect(Area(CARD_X, 50, CARD_WIDTH, 176))), false);
         }
+    }
+
+    unsafe fn forget_picks(&self, hwnd: HWND) {
+        let done = picks::forget(&self.key).is_ok();
+        self.go_to(hwnd, Words);
+        self.tell(hwnd, if done { "Shobdo forgot your picks.".into() } else { "Windows did not let Shobdo forget them.".into() });
+        self.focus(hwnd, REMEMBER);
     }
 
     // ---- My words ----------------------------------------------------------
@@ -803,7 +834,7 @@ impl Window {
         let _ = DrawIconEx(dc, self.px(RAIL), self.px(3), self.logo.get(), self.px(38), self.px(38), 0, None, DI_NORMAL);
         text("শব্দ", Font::Brand, c.word, Area(RAIL + 50, 3, 90, 38));
         let state = if self.listed.get() { "Shobdo is in your keyboard list." } else { "Shobdo is not in your keyboard list." };
-        let y = if self.listed.get() { 510 } else { 488 };
+        let y = if self.listed.get() { 556 } else { 534 };
         wrap(dc, state, self.font(Font::Small), c.soft, self.rect(Area(RAIL, y, 130, 40)));
 
         match self.page.get() {
@@ -813,16 +844,17 @@ impl Window {
                 self.input(dc, hwnd, TRY_BOX);
                 self.list(dc, 62);
 
-                self.card(dc, Area(CARD_X, 238, CARD_WIDTH, 144));
+                self.card(dc, Area(CARD_X, 238, CARD_WIDTH, 190));
                 text("Typing", Font::Strong, c.word, Area(X, 252, 200, 22));
                 text("Space puts in", Font::Text, c.word, Area(X, 281, 200, 36));
                 text("Keys 1 to 5 choose a suggestion", Font::Text, c.word, Area(X, 327, 300, 20));
+                text("Switch Bangla and English", Font::Text, c.word, Area(X, 373, 280, 20));
 
-                self.card(dc, Area(CARD_X, 394, CARD_WIDTH, 144));
-                text("Look", Font::Strong, c.word, Area(X, 408, 200, 22));
-                text("Suggestion list", Font::Text, c.word, Area(X, 437, 200, 36));
-                text("Colours", Font::Text, c.word, Area(X, 483, 200, 36));
-                for first in [BEST_GUESS, COMPACT, THEME_WINDOWS] {
+                self.card(dc, Area(CARD_X, 440, CARD_WIDTH, 144));
+                text("Look", Font::Strong, c.word, Area(X, 454, 200, 22));
+                text("Suggestion list", Font::Text, c.word, Area(X, 483, 200, 36));
+                text("Colours", Font::Text, c.word, Area(X, 529, 200, 36));
+                for first in [BEST_GUESS, KEY_F12, COMPACT, THEME_WINDOWS] {
                     let Some(Area(x, y, _, height)) = find(first).map(|c| c.area) else { continue };
                     self.well(dc, self.rect(Area(x - 3, y - 3, RIGHT - x + 3, height + 6)), 18);
                 }
@@ -845,6 +877,8 @@ impl Window {
                     n => format!("{n} words, kept only on this PC"),
                 });
                 self.text(dc, &news, Font::Read, c.soft, Area(CARD_X + 4, 508, 230, 36), DT_LEFT | DT_END_ELLIPSIS);
+                self.card(dc, Area(CARD_X, 552, CARD_WIDTH, 48));
+                text("Remember the suggestions I pick", Font::Text, c.word, Area(X, 552, 360, 48));
             }
             Guide => {
                 title("Guide");
@@ -858,7 +892,7 @@ impl Window {
                 text("লেখো নিজের মতো", Font::Bangla, c.soft, Area(X + 116, 126, 300, 30));
                 self.card(dc, Area(CARD_X, 202, CARD_WIDTH, 72));
                 let body = |words, y| { wrap(dc, words, self.font(Font::Text), c.word, self.rect(Area(X, y, 508, 0))); };
-                body("Shobdo works without the internet. It never stores or sends what you type. Your own words and choices stay on this PC.", 218);
+                body("Shobdo works without the internet. It sends nothing. Your own words, the suggestions you pick and your settings stay on this PC.", 218);
                 self.card(dc, Area(CARD_X, 286, CARD_WIDTH, 132));
                 text("Thanks to", Font::Strong, c.word, Area(X, 300, 300, 22));
                 body("Avro Keyboard, whose spelling rules Shobdo follows, and riti from OpenBangla, which finds many of the suggestions.", 326);
@@ -866,7 +900,7 @@ impl Window {
                 text("Tell us about a problem, a missing word or an idea", Font::Text, c.word, Area(X, 438, 500, 20));
                 text("Opens in your browser. Shobdo itself sends nothing.", Font::Small, c.soft, Area(X + 118, 457, 390, 20));
                 let version = env!("CARGO_PKG_VERSION");
-                text(&format!("Version {}", version.strip_suffix(".0").unwrap_or(version)), Font::Small, c.soft, Area(CARD_X + 4, 510, 300, 32));
+                text(&format!("Version {}", version.strip_suffix(".0").unwrap_or(version)), Font::Small, c.soft, Area(CARD_X + 4, 556, 300, 32));
             }
             Welcome => {
                 title("Write Bangla your own way");
@@ -1096,7 +1130,12 @@ impl Window {
                 self.say(hwnd, None);
             }
             2 => { let _ = PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)); }
-            BEST_GUESS..=THEME_DARK => self.save_choices(hwnd),
+            BEST_GUESS..=KEY_OFF | REMEMBER => self.save_choices(hwnd),
+            FORGET => {
+                if MessageBoxW(Some(hwnd), w!("Forget every suggestion you picked? Your own words stay."), TITLE, MB_YESNO | MB_ICONQUESTION) == IDYES {
+                    self.forget_picks(hwnd);
+                }
+            }
             FIRST_NAV..=LAST_NAV => self.go_to(hwnd, [Settings, Words, Guide, About][(id - FIRST_NAV) as usize]),
             ADD => self.add_word(hwnd),
             UNDO => self.undo(hwnd),
@@ -1349,6 +1388,22 @@ mod tests {
             }
             let _ = DeleteDC(dc);
             DestroyWindow(window).unwrap();
+        }
+    }
+
+    #[test]
+    fn picks_can_be_forgotten() {
+        unsafe {
+            let key = format!("{} forget", settings::test_key());
+            std::fs::create_dir_all(std::env::temp_dir().join(key.replace('\\', " "))).unwrap();
+            picks::add(&key, "bari", "বারি").unwrap();
+            let window = open(&key, Page::Words).unwrap();
+            let me = &*(GetWindowLongPtrW(window, GWLP_USERDATA) as *const Window);
+            assert_eq!(me.picked.get(), 1);
+            me.forget_picks(window);
+            assert_eq!((me.picked.get(), picks::load(&key).len()), (0, 0));
+            DestroyWindow(window).unwrap();
+            picks::remove(&key);
         }
     }
 

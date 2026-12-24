@@ -150,3 +150,12 @@ fn matches_avro_exactly() {
     }
     assert!(checked > 10_000);
 }
+
+#[test]
+fn a_digit_alone_is_a_number() {
+    let mut engine = engine::Engine::new();
+    for (digit, bangla) in "0123456789".chars().zip("০১২৩৪৫৬৭৮৯".chars()) {
+        assert_eq!(engine.candidates(&digit.to_string()).words[0], bangla.to_string());
+        assert_eq!(engine.candidates(&format!("{digit}.")).words[0], format!("{bangla}।"));
+    }
+}

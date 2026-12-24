@@ -87,6 +87,12 @@ impl TextBox {
         used
     }
 
+    pub fn key_down(&self, vk: VIRTUAL_KEY, about: LPARAM) -> bool {
+        let used = unsafe { self.keys.OnKeyDown(&self.context(), WPARAM(vk.0 as usize), about).unwrap().as_bool() };
+        pump();
+        used
+    }
+
     /// Text kept by Windows itself, with no window. Keep the document: Windows
     /// crashes if it is dropped while in use.
     pub fn document_without_app(&self) -> (ITfDocumentMgr, ITfContext) {
@@ -113,6 +119,17 @@ impl TextBox {
     pub fn switch_off(&self) -> impl Fn() + 'static {
         let service = self.service.clone();
         move || { let _ = unsafe { service.Deactivate() }; }
+    }
+
+    /// The sign next to the clock, as Windows gets it.
+    pub fn mode_button(&self) -> ITfLangBarItemButton {
+        unsafe { self.manager.cast::<ITfLangBarItemMgr>().unwrap().GetItem(&GUID_LBI_INPUTMODE).unwrap().cast().unwrap() }
+    }
+
+    pub fn select(&self, start: usize, end: isize) {
+        const EM_SETSEL: u32 = 0x00B1;
+        unsafe { SendMessageW(self.edit, EM_SETSEL, Some(WPARAM(start)), Some(LPARAM(end))) };
+        pump();
     }
 
     pub fn context(&self) -> ITfContext {

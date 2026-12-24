@@ -6,6 +6,7 @@
 mod avro;
 mod english;
 mod own;
+mod picks;
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
@@ -30,6 +31,7 @@ pub struct Engine {
     pub exact_first: bool,
     english: english::English,
     own: own::Own,
+    picks: picks::Picks,
     riti: Option<RitiContext>,
     lookups: usize,
 }
@@ -42,12 +44,26 @@ impl Default for Engine {
 
 impl Engine {
     pub fn new() -> Self {
-        Engine { exact_first: false, english: english::English::load(), own: own::Own::default(), riti: load_riti(), lookups: 0 }
+        Engine { exact_first: false, english: english::English::load(), own: own::Own::default(), picks: picks::Picks::default(), riti: load_riti(), lookups: 0 }
     }
 
     /// The user's own words: (letters to type, Bangla). Empty letters mean "find it by its sound".
     pub fn set_own_words(&mut self, words: &[(String, String)]) {
         self.own = own::Own::new(words);
+    }
+
+    /// What the user chose before: (letters typed, Bangla), oldest first.
+    pub fn set_picks(&mut self, picks: Vec<(String, String)>) {
+        self.picks = picks::Picks::new(picks);
+    }
+
+    /// The user chose `shown` for `typed`. Returns what to remember, without marks around the word,
+    /// or `None` if there is nothing new. English and emoji are for one time only.
+    pub fn learn(&mut self, typed: &str, shown: &str) -> Option<(String, String)> {
+        let (before, core, after) = split(typed);
+        let word = shown.strip_prefix(self.exact(before).as_str())?.strip_suffix(self.exact(after).as_str())?;
+        let bangla = word.chars().any(|c| ('\u{0985}'..='\u{09B9}').contains(&c));
+        (bangla && self.picks.add(core, word)).then(|| (core.to_owned(), word.to_owned()))
     }
 
     /// The letter-by-letter Avro spelling of `typed`.
@@ -67,8 +83,10 @@ impl Engine {
         // and the exact spelling stays on the first page.
         // Numbers and punctuation have nothing to guess, unless they form an emoticon.
         let capitals = typed.bytes().any(|b| b.is_ascii_uppercase());
-        let no_letters = !typed.bytes().any(|b| b.is_ascii_alphabetic()) && emoji.is_empty();
         let (before, core, after) = split(typed);
+        // One digit alone also has an emoji and a word (5 is পাঁচ), but it is a number.
+        let number = core.bytes().all(|b| b.is_ascii_digit());
+        let no_letters = number || !typed.bytes().any(|b| b.is_ascii_alphabetic()) && emoji.is_empty();
         let (before, after) = (self.exact(before), self.exact(after));
         let dress = |word: String| format!("{before}{word}{after}");
         if let Some(found) = self.english.find(core) {
@@ -85,6 +103,9 @@ impl Engine {
             for word in found.words.into_iter().rev() {
                 raise(&mut words, dress(word), if found.sure { 0 } else { 1 });
             }
+        }
+        if let Some(word) = self.picks.find(core) {
+            raise(&mut words, dress(word.to_owned()), self.exact_first as usize);
         }
         // Last, so that nothing above can push it out of sight.
         raise(&mut words, exact, FIRST_PAGE - 1);

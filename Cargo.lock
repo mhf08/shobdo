@@ -27,7 +27,7 @@ dependencies = [
 
 [[package]]
 name = "bangla_tsf"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "session",
  "settings",
@@ -61,7 +61,7 @@ checksum = "328e1bb7f1b2b87859d560af9ca245e7a0ca664adad1879cb6bd2d49b7501fd4"
 
 [[package]]
 name = "engine"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "riti",
 ]
@@ -321,14 +321,14 @@ dependencies = [
 
 [[package]]
 name = "session"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "engine",
 ]
 
 [[package]]
 name = "settings"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "engine",
  "windows",
@@ -336,7 +336,7 @@ dependencies = [
 
 [[package]]
 name = "setup"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "settings",
  "windows",

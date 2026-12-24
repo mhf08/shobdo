@@ -228,3 +228,21 @@ fn stays_out_of_a_classic_password_box() {
     unsafe { SendMessageW(desk.edit, EM_SETPASSWORDCHAR, Some(WPARAM('*' as usize)), Some(LPARAM(0))) };
     assert!(!desk.press(VK_K));
 }
+
+#[test]
+fn picks_in_private_windows_are_not_kept() {
+    use settings::picks;
+    let key = settings::test_key();
+    std::fs::create_dir_all(std::env::temp_dir().join(key.replace('\\', " "))).unwrap();
+    let desk = TextBox::new();
+    let pick = |context: &ITfContext| [VK_B, VK_A, VK_R, VK_I, VK_2].iter().for_each(|k| assert!(desk.press_in(context, *k)));
+    let (private, context, _document) = page(&desk, IS_PRIVATE);
+    pick(&context);
+    assert!(!private.text().is_empty());
+    assert!(picks::load(&key).is_empty());
+
+    let (ordinary, context, _document) = page(&desk, IS_DEFAULT);
+    pick(&context);
+    assert_eq!(picks::load(&key), [("bari".to_owned(), ordinary.text())]);
+    picks::remove(&key);
+}

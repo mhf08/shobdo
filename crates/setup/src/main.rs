@@ -108,6 +108,7 @@ fn uninstall(quiet: bool) -> Result<()> {
     system::remove_from_keyboard_list();
     if forget {
         unsafe { let _ = RegDeleteTreeW(HKEY_CURRENT_USER, &HSTRING::from(settings::KEY)); }
+        settings::picks::remove(settings::KEY);
     }
     if !quiet {
         say(w!("Shobdo is removed"), "Files that open apps still use go away when you restart the PC.", TD_INFORMATION_ICON);

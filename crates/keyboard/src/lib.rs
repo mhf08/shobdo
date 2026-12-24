@@ -3,10 +3,12 @@
 //! Rules for this crate:
 //! - A panic must never leave it. Every entry point goes through [`guard`].
 //! - Never hold a `RefCell` borrow while calling TSF: TSF calls back into us.
-//! - Never log or store what the user types.
+//! - Never log or store what the user types. The one exception is a suggestion the user picked
+//!   (`settings::picks`): never in private windows, and the user can switch it off.
 
 mod keys;
 mod list_window;
+mod mode_button;
 mod register;
 mod service;
 
@@ -23,6 +25,9 @@ pub const CLSID_KEYBOARD: GUID = GUID::from_u128(0x3c27f1dc4b614026a548390352085
 pub const GUID_PROFILE: GUID = GUID::from_u128(0x7f5a8d0699744867bb32197d20e9545f);
 /// Marks the word being typed, so apps underline it.
 pub(crate) const GUID_TYPING: GUID = GUID::from_u128(0xb1bdf0e69d6e4dee94d56e7da837aa7c);
+
+/// Where Windows keeps "Shobdo types English now", for all apps together and until the user signs out.
+pub(crate) const GUID_ENGLISH: GUID = GUID::from_u128(0x5e0c7a5f3f0b4c5e9d1ba4c2f6d87e13);
 
 static MODULE: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 

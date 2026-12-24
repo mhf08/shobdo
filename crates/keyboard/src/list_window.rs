@@ -17,6 +17,9 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 use crate::{guard, module};
 
+/// How long a message such as "English" stays, in milliseconds.
+const MESSAGE: u32 = 900;
+
 const CLASS: PCWSTR = w!("ShobdoList");
 
 // Sizes in pixels at 96 dpi.
@@ -175,6 +178,7 @@ impl ListWindow {
     /// there is no room.
     pub fn show(&self, rows: Vec<Row>, pages: (usize, usize), word: RECT, choices: Choices) {
         let s = &self.state;
+        unsafe { let _ = KillTimer(Some(self.hwnd), 1); }
         // Apps report layout changes after every key. Draw only if something changed.
         if s.shown_at.get() == Some(word) && s.pages.get() == pages && *s.rows.borrow() == rows {
             return;
@@ -197,7 +201,7 @@ impl ListWindow {
             ReleaseDC(Some(self.hwnd), dc);
 
             let footer = if pages.1 > 1 { s.px(16) } else { 0 };
-            let mut width = (widest + s.px(word_x(&rows) + 27)).clamp(s.px(134), s.px(520));
+            let mut width = (widest + s.px(word_x(&rows) + 27)).clamp(s.px(if rows.len() > 1 { 134 } else { 60 }), s.px(520));
             if s.shown_at.get().is_some_and(|old| old.left == word.left && old.top == word.top) {
                 // Only grow while one word is typed: no flicker, and resizing is slow.
                 width = width.max(s.window.get().right - s.window.get().left);
@@ -224,9 +228,23 @@ impl ListWindow {
         }
     }
 
+    /// Shows one line for a moment.
+    pub fn say(&self, text: &str, place: RECT, choices: Choices) {
+        self.hide();
+        self.show(vec![Row { number: 0, index: usize::MAX, text: text.to_owned(), selected: true }], (1, 1), place, choices);
+        unsafe { SetTimer(Some(self.hwnd), 1, MESSAGE, None); }
+    }
+
     pub fn hide(&self) {
-        self.state.shown_at.set(None);
-        unsafe { let _ = ShowWindow(self.hwnd, SW_HIDE); }
+        hide(self.hwnd, &self.state);
+    }
+}
+
+fn hide(hwnd: HWND, state: &State) {
+    state.shown_at.set(None);
+    unsafe {
+        let _ = KillTimer(Some(hwnd), 1);
+        let _ = ShowWindow(hwnd, SW_HIDE);
     }
 }
 
@@ -248,6 +266,10 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, 
             WM_ERASEBKGND => Some(LRESULT(1)),
             WM_PAINT => {
                 paint(hwnd, state);
+                Some(LRESULT(0))
+            }
+            WM_TIMER => {
+                hide(hwnd, state);
                 Some(LRESULT(0))
             }
             WM_LBUTTONUP => {
