@@ -560,23 +560,11 @@ impl Service_Impl {
             if range.IsEmpty(ec)?.as_bool() || is_password(&kinds_of_text(context, ec)) {
                 return Ok(false);
             }
-            let read = |range: &ITfRange| -> Result<String> {
-                let (mut text, mut length) = (vec![0u16; session::MOST_TO_CONVERT + 1], 0);
-                range.GetText(ec, 0, &mut text, &mut length)?;
-                Ok(String::from_utf16_lossy(&text[..length as usize]))
-            };
-            // The space or line end after the last word is often selected, too. It stays in the document.
-            let text = read(&range)?;
-            let words = text.trim_end();
-            let Some(bangla) = self.with_session(|s| s.convert(words)) else { return Ok(false) };
-            // From the start, because some boxes cannot move an end that is behind the last line.
-            let mut moved = 0;
-            range.Collapse(ec, TF_ANCHOR_START)?;
-            range.ShiftEnd(ec, words.encode_utf16().count() as i32, &mut moved, std::ptr::null())?;
-            if read(&range)? != words {
-                return Ok(false); // it would replace something else
-            }
-            select(context, ec, &range)?;
+            let (mut text, mut length) = (vec![0u16; session::MOST_TO_CONVERT + 1], 0);
+            range.GetText(ec, 0, &mut text, &mut length)?;
+            let Ok(text) = String::from_utf16(&text[..length as usize]) else { return Ok(false) };
+            // All of the selection, also spaces at its end: Chrome replaces the whole of it in any case.
+            let Some(bangla) = self.with_session(|s| s.convert(&text)) else { return Ok(false) };
             // Put in like a typed word, because apps can undo that.
             let shown = self.show(context, ec, &bangla);
             self.end_word(ec);

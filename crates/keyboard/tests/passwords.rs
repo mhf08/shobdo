@@ -294,12 +294,13 @@ fn turning_works_in_chrome() {
     let desk = TextBox::new();
     let (page, context, _document) = page(&desk, IS_DEFAULT);
     page.kind.set(TF_SS_TRANSITORY | TS_SS_NOHIDDENTEXT);
-    page.text.replace("ami".encode_utf16().collect());
+    page.text.replace("ami ".encode_utf16().collect());
     let window = common::older_box("STATIC");
-    page.caret.set((3, 3));
+    page.caret.set((4, 4));
     assert!(!desk.turn_in(&context), "nothing is selected");
-    page.caret.set((0, 3));
+    page.caret.set((0, 4));
     assert!(desk.turn_in(&context));
-    assert_eq!(page.text(), "আমি");
+    assert_eq!(page.text(), "আমি ");
+    assert_eq!(page.caret.get(), (4, 4), "typing goes on after the space");
     unsafe { DestroyWindow(window).unwrap() };
 }
