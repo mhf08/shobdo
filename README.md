@@ -13,7 +13,7 @@ Type `ami banglay likhi` and get **আমি বাংলায় লিখি*
 - **Suggestions at the cursor.** Take one with Space, Tab, the keys 1 to 5 or the mouse. Number 5 is always the English you typed.
 - **Your spelling when you want it.** A capital letter, as in `baRi`, gives exactly what you spelled: বাড়ি.
 - **English words and short forms.** `meeting` gives মিটিং, and `SSC` gives এসএসসি.
-- **One key for English.** Ctrl + Space switches between Bangla and English. Forgot to switch? Select `ami valo achi`, press Ctrl + Space, and it becomes আমি ভালো আছি.
+- **Two shortcuts.** Ctrl + Space switches between Bangla and English. Typed in English by mistake? Select `ami valo achi`, press F12, and it becomes আমি ভালো আছি.
 - **It remembers your picks.** The suggestion you choose comes first the next time.
 - **Your own words.** Add names, places, or a few letters that stand for a whole address.
 - **Light and private.** About 3 MB, no internet, no account, no tracking.

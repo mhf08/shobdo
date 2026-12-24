@@ -8,7 +8,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use session::{Effect, Key, Session};
-use settings::{picks, Choices, SwitchKey};
+use settings::{picks, Choices};
 use windows::core::{implement, ComObject, IUnknown, IUnknownImpl, Interface, Ref, Result, BOOL, BSTR, GUID};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::ClientToScreen;
@@ -20,6 +20,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use crate::keys::{self, Modifiers};
 use crate::list_window::ListWindow;
 use crate::mode_button::ModeButton;
+use crate::old_box::{is_old, OldBox};
 use crate::{guard, GUID_ENGLISH, GUID_TYPING};
 
 /// The composition of the word being typed.
@@ -64,6 +65,8 @@ pub struct Service {
     /// Says whether Shobdo types English now, the same for all apps.
     mode: RefCell<Option<ITfCompartment>>,
     mode_sink: Cell<Option<u32>>,
+    /// The F12 that is held down now turned letters into Bangla, so the app must not get it.
+    took_f12: Cell<bool>,
     button: RefCell<Option<ComObject<ModeButton>>>,
     /// Tests send keys straight to us: Windows accepts a key sink only from an
     /// installed keyboard.
@@ -364,7 +367,7 @@ fn is_like_notepads_box(context: &ITfContext) -> bool {
     }
 }
 
-fn class_of(window: HWND) -> String {
+pub(crate) fn class_of(window: HWND) -> String {
     let mut class = [0u16; 64];
     let len = unsafe { GetClassNameW(window, &mut class) } as usize;
     String::from_utf16_lossy(&class[..len]).to_ascii_lowercase()
@@ -467,6 +470,15 @@ fn is_password(kinds: &[InputScope]) -> bool {
 
 // ---- Bangla or English ----------------------------------------------------
 
+/// In what Windows says about a key: it was down before.
+const HELD_DOWN: isize = 1 << 30;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Shortcut {
+    Switch,
+    Turn,
+}
+
 impl Service_Impl {
     fn types_english(&self) -> bool {
         let mode = self.mode.borrow().clone();
@@ -480,32 +492,66 @@ impl Service_Impl {
         }
     }
 
-    fn is_switch_key(&self, vk: u16, m: Modifiers) -> bool {
+    /// The shortcut this key is, if the user wants it.
+    fn shortcut(&self, vk: u16, m: Modifiers) -> Option<Shortcut> {
         use windows::Win32::UI::Input::KeyboardAndMouse::{VIRTUAL_KEY, VK_F12, VK_SPACE};
-        let key = match VIRTUAL_KEY(vk) {
-            VK_F12 if !m.ctrl => SwitchKey::F12,
-            VK_SPACE if m.ctrl => SwitchKey::CtrlSpace,
-            _ => return false,
-        };
-        !m.shift && !m.alt && !m.win && Choices::load(&self.key()).switch_key == key
+        if m.shift || m.alt || m.win {
+            return None;
+        }
+        match VIRTUAL_KEY(vk) {
+            VK_SPACE if m.ctrl => Choices::load(&self.key()).ctrl_space.then_some(Shortcut::Switch),
+            VK_F12 if !m.ctrl => Choices::load(&self.key()).f12.then_some(Shortcut::Turn),
+            _ => None,
+        }
     }
 
-    /// Turns selected English letters into Bangla. Without any, switches between the two.
+    /// F12 is only ours while something is selected. Apps have uses of their own for it.
+    fn takes_shortcut(&self, context: &ITfContext, shortcut: Shortcut) -> bool {
+        self.may_type_in(context) && (shortcut == Shortcut::Switch || self.has_selection(context))
+    }
+
+    /// Switches between Bangla and English.
     fn switch(&self, context: &ITfContext) {
         self.finish();
-        let (done, document) = (Rc::new(Cell::new(false)), context.clone());
-        let ran = done.clone();
-        let _ = self.edit(context, TF_ES_READWRITE, move |me, ec| {
-            ran.set(true);
-            let turned = me.turn_selection(&document, ec).unwrap_or(false);
-            me.set_english(!turned && !me.types_english());
-            me.say_mode(&document, ec);
+        self.set_english(!self.types_english());
+        self.say_mode(context);
+    }
+
+    fn has_selection(&self, context: &ITfContext) -> bool {
+        if is_old(context) {
+            return OldBox::in_focus().is_some_and(|b| b.has_selection());
+        }
+        let found = Rc::new(Cell::new(false));
+        let (result, document) = (found.clone(), context.clone());
+        let _ = self.edit(context, TF_ES_READ, move |_, ec| {
+            result.set(!unsafe { selection(&document, ec)?.IsEmpty(ec)? }.as_bool());
             Ok(())
         });
-        // The app may still do it later. It has only refused if nothing is waiting.
-        if !done.get() && Rc::strong_count(&done) == 1 {
-            self.set_english(!self.types_english());
+        found.get()
+    }
+
+    /// Turns selected English letters into Bangla, and goes on in Bangla.
+    fn turn(&self, context: &ITfContext) {
+        self.finish();
+        self.read_choices();
+        if is_old(context) {
+            let Some(old) = OldBox::in_focus() else { return };
+            let bangla = old.selected(session::MOST_TO_CONVERT).and_then(|text| self.with_session(|s| s.convert(&text)));
+            if let Some(bangla) = bangla {
+                old.replace(&bangla);
+                self.set_english(false);
+                self.say_mode(context);
+            }
+            return;
         }
+        let document = context.clone();
+        let _ = self.edit(context, TF_ES_READWRITE, move |me, ec| {
+            if me.turn_selection(&document, ec)? {
+                me.set_english(false);
+                me.say_mode_at(&document, ec);
+            }
+            Ok(())
+        });
     }
 
     fn turn_selection(&self, context: &ITfContext, ec: u32) -> Result<bool> {
@@ -514,15 +560,22 @@ impl Service_Impl {
             if range.IsEmpty(ec)?.as_bool() || is_password(&kinds_of_text(context, ec)) {
                 return Ok(false);
             }
-            let (mut text, mut length) = (vec![0u16; session::MOST_TO_CONVERT + 1], 0);
-            range.GetText(ec, 0, &mut text, &mut length)?;
+            let read = |range: &ITfRange| -> Result<String> {
+                let (mut text, mut length) = (vec![0u16; session::MOST_TO_CONVERT + 1], 0);
+                range.GetText(ec, 0, &mut text, &mut length)?;
+                Ok(String::from_utf16_lossy(&text[..length as usize]))
+            };
             // The space or line end after the last word is often selected, too. It stays in the document.
-            let Ok(text) = String::from_utf16(&text[..length as usize]) else { return Ok(false) };
+            let text = read(&range)?;
             let words = text.trim_end();
-            self.read_choices();
             let Some(bangla) = self.with_session(|s| s.convert(words)) else { return Ok(false) };
+            // From the start, because some boxes cannot move an end that is behind the last line.
             let mut moved = 0;
-            range.ShiftEnd(ec, -(text[words.len()..].encode_utf16().count() as i32), &mut moved, std::ptr::null())?;
+            range.Collapse(ec, TF_ANCHOR_START)?;
+            range.ShiftEnd(ec, words.encode_utf16().count() as i32, &mut moved, std::ptr::null())?;
+            if read(&range)? != words {
+                return Ok(false); // it would replace something else
+            }
             select(context, ec, &range)?;
             // Put in like a typed word, because apps can undo that.
             let shown = self.show(context, ec, &bangla);
@@ -532,8 +585,16 @@ impl Service_Impl {
         }
     }
 
+    fn say_mode(&self, context: &ITfContext) {
+        let document = context.clone();
+        let _ = self.edit(context, TF_ES_READ, move |me, ec| {
+            me.say_mode_at(&document, ec);
+            Ok(())
+        });
+    }
+
     /// The new language, next to the caret for a moment.
-    fn say_mode(&self, context: &ITfContext, ec: u32) {
+    fn say_mode_at(&self, context: &ITfContext, ec: u32) {
         let place = selection(context, ec).ok().and_then(|range| place_of(context, &range, ec));
         if let (Some(place), Some(list)) = (place, self.list_window()) {
             list.say(if self.types_english() { "English" } else { "বাংলা" }, place, Choices::load(&self.key()));
@@ -720,12 +781,18 @@ impl ITfKeyEventSink_Impl for Service_Impl {
         Ok(())
     }
 
-    fn OnTestKeyDown(&self, context: Ref<'_, ITfContext>, key: WPARAM, _: LPARAM) -> Result<BOOL> {
+    fn OnTestKeyDown(&self, context: Ref<'_, ITfContext>, key: WPARAM, about: LPARAM) -> Result<BOOL> {
         let used = guard(|| {
             let Some(context) = context.as_ref() else { return false };
             let (vk, modifiers) = (key.0 as u16, Modifiers::now());
-            if self.is_switch_key(vk, modifiers) && self.may_type_in(context) {
-                return true;
+            let held = about.0 & HELD_DOWN != 0;
+            if let Some(shortcut) = self.shortcut(vk, modifiers) {
+                if !held {
+                    self.took_f12.set(false); // a new press
+                }
+                if self.takes_shortcut(context, shortcut) || shortcut == Shortcut::Turn && held && self.took_f12.get() {
+                    return true;
+                }
             }
             let key = keys::read(vk, modifiers);
             let wants = self.wants(context, key);
@@ -742,12 +809,26 @@ impl ITfKeyEventSink_Impl for Service_Impl {
         let used = guard(|| {
             let Some(context) = context.as_ref() else { return false };
             let (vk, modifiers) = (key.0 as u16, Modifiers::now());
-            if self.is_switch_key(vk, modifiers) && self.may_type_in(context) {
-                const HELD_DOWN: isize = 1 << 30;
-                if about.0 & HELD_DOWN == 0 {
-                    self.switch(context);
+            let held = about.0 & HELD_DOWN != 0;
+            if let Some(shortcut) = self.shortcut(vk, modifiers) {
+                // Holding the key down is one press.
+                if held && (shortcut == Shortcut::Switch || self.took_f12.get()) {
+                    return shortcut == Shortcut::Turn || self.may_type_in(context);
                 }
-                return true;
+                let ours = self.takes_shortcut(context, shortcut);
+                match shortcut {
+                    Shortcut::Switch if ours => self.switch(context),
+                    Shortcut::Turn => {
+                        self.took_f12.set(ours);
+                        if ours {
+                            self.turn(context);
+                        }
+                    }
+                    _ => {}
+                }
+                if ours {
+                    return true;
+                }
             }
             let key = keys::read(vk, modifiers);
             if self.wants(context, key) {

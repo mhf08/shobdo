@@ -38,6 +38,23 @@ pub fn list() -> Option<HWND> {
     }
 }
 
+/// A box of a program that knows nothing of Windows' text services, with the focus.
+pub fn older_box(class: &str) -> HWND {
+    unsafe {
+        let style = WS_POPUP | WINDOW_STYLE(ES_MULTILINE as u32);
+        let edit = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, &HSTRING::from(class), w!(""), style, 100, 100, 500, 200, None, None, None, None).unwrap();
+        let _ = ShowWindow(edit, SW_SHOWNOACTIVATE);
+        let _ = SetFocus(Some(edit));
+        edit
+    }
+}
+
+pub fn text_of(window: HWND) -> String {
+    let mut text = [0u16; 200];
+    let length = unsafe { GetWindowTextW(window, &mut text) } as usize;
+    String::from_utf16_lossy(&text[..length])
+}
+
 pub struct TextBox {
     pub edit: HWND,
     manager: ITfThreadMgr,

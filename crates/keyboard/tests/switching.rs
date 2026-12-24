@@ -4,7 +4,7 @@
 mod common;
 
 use common::{pump, Picture, TextBox};
-use settings::{Choices, SwitchKey};
+use settings::Choices;
 use windows::core::HSTRING;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
@@ -24,26 +24,30 @@ unsafe fn hold(key: VIRTUAL_KEY, down: bool) {
 }
 
 #[test]
-fn one_key_switches_and_turns_letters_into_bangla() {
+fn one_key_switches_and_another_turns_letters_into_bangla() {
     unsafe {
         let desk = TextBox::new();
         let button = desk.mode_button();
-        let says = |what: &str| assert!(button.GetText().unwrap().to_string().ends_with(what));
+        let says = |what: &str| assert!(button.GetText().unwrap().to_string().ends_with(what), "not {what}");
         let write = |text: &str| {
             desk.clear();
             SetWindowTextW(desk.edit, &HSTRING::from(text)).unwrap();
             pump();
         };
+        let ctrl_space = |about: isize| {
+            hold(VK_CONTROL, true);
+            let used = if about == 0 { desk.press(VK_SPACE) } else { desk.key_down(VK_SPACE, LPARAM(about)) };
+            hold(VK_CONTROL, false);
+            used
+        };
+        const HELD: isize = 1 << 30;
         says("Bangla");
-        let key = settings::test_key();
-        let f12 = Choices { switch_key: SwitchKey::F12, ..Default::default() };
-        f12.save(&key).unwrap();
 
         // In the middle of a word: the word is finished, and nothing is lost.
         for vk in [VK_A, VK_M, VK_I] {
             assert!(desk.press(vk));
         }
-        assert!(desk.press(VK_F12));
+        assert!(ctrl_space(0));
         assert_eq!(desk.text(), "আমি");
         says("English");
         assert!(list_is_shown(), "it says so next to the caret");
@@ -52,23 +56,21 @@ fn one_key_switches_and_turns_letters_into_bangla() {
             pump();
             Picture::of(common::list().unwrap()).save(&format!("{folder}/says-english.bmp"));
         }
-        for vk in [VK_A, VK_5, VK_BACK, VK_TAB] {
+        for vk in [VK_A, VK_5, VK_BACK, VK_TAB, VK_SPACE] {
             assert!(!desk.press(vk), "the app gets every key");
         }
         assert_eq!(desk.text(), "আমি");
-        // Holding the key down is one press.
-        let held = LPARAM(1 << 30);
-        assert!(desk.key_down(VK_F12, held));
-        says("English");
-        assert!(desk.press(VK_F12));
+        assert!(ctrl_space(HELD));
+        says("English"); // holding the keys down is one press
+        assert!(ctrl_space(0));
         says("Bangla");
         desk.press(VK_A);
         assert_eq!(desk.text(), "আমিআ");
         desk.press(VK_RETURN);
 
         // The message goes away by itself.
-        desk.press(VK_F12);
-        desk.press(VK_F12);
+        ctrl_space(0);
+        ctrl_space(0);
         let start = std::time::Instant::now();
         while list_is_shown() && start.elapsed().as_secs() < 5 {
             pump();
@@ -76,24 +78,29 @@ fn one_key_switches_and_turns_letters_into_bangla() {
         }
         assert!(!list_is_shown());
 
-        // Selected letters, also with the space after them. Works from English too, and ends in Bangla.
-        let (typed, bangla) = ("ami banglay likhi ok", "আমি বাংলায় লিখি ok".replace("য\u{09BC}", "\u{09DF}"));
-        write(typed);
-        assert!(desk.press(VK_F12));
-        says("English");
+        // F12 turns selected letters, and goes on in Bangla. Spaces and lines stay.
+        write("ami banglay likhi ok");
+        assert!(ctrl_space(0));
         desk.select(0, 18);
         assert!(desk.press(VK_F12));
-        assert_eq!(desk.text(), bangla);
+        assert_eq!(desk.text(), "আমি বাংলায় লিখি ok".replace("য\u{09BC}", "\u{09DF}"));
         says("Bangla");
+        assert!(desk.key_down(VK_F12, LPARAM(HELD)), "the rest of a long press is not for the app");
+        for (typed, bangla) in [("ami likhi", "আমি লিখি"), ("ami ", "আমি "), ("ami  ", "আমি  "), ("ami\r\nlikhi\r\n", "আমি\r\nলিখি\r\n")] {
+            write(typed);
+            desk.select(0, -1);
+            assert!(desk.press(VK_F12));
+            assert_eq!(desk.text(), bangla);
+        }
+        // Without a selection F12 is the app's, also when held down. It never switches.
+        desk.select(0, 0);
+        assert!(!desk.press(VK_F12) && !desk.key_down(VK_F12, LPARAM(HELD)));
+        says("Bangla");
+        // Control and Space only switch, whatever is selected.
         write("ami likhi");
         desk.select(0, -1);
-        assert!(desk.press(VK_F12));
-        assert_eq!(desk.text(), "আমি লিখি", "no line is added or lost");
-        says("Bangla");
-        // Nothing to turn: it only switches.
-        desk.select(0, -1);
-        assert!(desk.press(VK_F12));
-        assert_eq!(desk.text(), "আমি লিখি");
+        assert!(ctrl_space(0));
+        assert_eq!(desk.text(), "ami likhi");
         says("English");
 
         // The sign next to the clock switches, too, and shows two different letters.
@@ -102,35 +109,27 @@ fn one_key_switches_and_turns_letters_into_bangla() {
         says("Bangla");
         assert_ne!(english, ink(&button));
 
-        // Without a choice it is Ctrl and Space. There can also be no key.
+        // Each can be switched off.
+        let key = settings::test_key();
+        Choices { ctrl_space: false, f12: false, ..Default::default() }.save(&key).unwrap();
+        desk.select(0, -1);
+        assert!(!ctrl_space(0) && !desk.press(VK_F12));
+        assert_eq!(desk.text(), "ami likhi");
+        says("Bangla");
         RegDeleteTreeW(HKEY_CURRENT_USER, &HSTRING::from(&key)).ok().unwrap();
-        assert!(!desk.press(VK_F12) && !desk.press(VK_SPACE));
-        hold(VK_CONTROL, true);
-        assert!(desk.press(VK_SPACE));
-        says("English");
-        assert!(desk.press(VK_SPACE));
-        says("Bangla");
-        Choices { switch_key: SwitchKey::Off, ..Default::default() }.save(&key).unwrap();
-        assert!(!desk.press(VK_SPACE));
-        hold(VK_CONTROL, false);
-        assert!(!desk.press(VK_F12));
-        says("Bangla");
-        f12.save(&key).unwrap();
 
         // A password is never read or changed.
         const EM_SETPASSWORDCHAR: u32 = 0x00CC;
-        write("ami likhi");
         SendMessageW(desk.edit, EM_SETPASSWORDCHAR, Some(WPARAM('*' as usize)), Some(LPARAM(0)));
         desk.select(0, -1);
         assert!(!desk.press(VK_F12));
         assert_eq!(desk.text(), "ami likhi");
-        says("Bangla");
         drop(desk);
 
         // Undo works in the box of Notepad and Office. The older one cannot undo any word typed over others.
         const NEWER: &str = r"C:\Program Files\Microsoft Office\root\vfs\ProgramFilesCommonX64\Microsoft Shared\OFFICE16\RICHED20.DLL";
+        const EM_UNDO: u32 = 0x00C7;
         if std::path::Path::new(NEWER).exists() {
-            const EM_UNDO: u32 = 0x00C7;
             let desk = TextBox::of_kind(NEWER, "RICHEDIT60W");
             "ami likhi".encode_utf16().for_each(|c| desk.plain_character(c));
             desk.select(0, -1);
@@ -140,7 +139,6 @@ fn one_key_switches_and_turns_letters_into_bangla() {
             pump();
             assert_eq!(desk.text(), "ami likhi", "one undo brings the letters back");
         }
-        RegDeleteTreeW(HKEY_CURRENT_USER, &HSTRING::from(&key)).ok().unwrap();
     }
 }
 

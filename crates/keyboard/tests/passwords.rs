@@ -1,4 +1,5 @@
 //! Shobdo stays out of password boxes. The box here labels itself the way browsers do.
+//! Also F12 in documents like these.
 
 mod common;
 
@@ -37,6 +38,8 @@ impl ITfInputScope_Impl for Label_Impl {
 #[derive(Default)]
 struct Page {
     label: InputScope,
+    /// What Windows says about the document.
+    kind: Cell<u32>,
     text: RefCell<Vec<u16>>,
     caret: Cell<(i32, i32)>,
     sink: RefCell<Option<ITextStoreACPSink>>,
@@ -86,7 +89,7 @@ impl ITextStoreACP_Impl for Store_Impl {
         self.0.waiting.borrow_mut().push(lock);
         Ok(TS_S_ASYNC)
     }
-    fn GetStatus(&self) -> Result<TS_STATUS> { Ok(TS_STATUS::default()) }
+    fn GetStatus(&self) -> Result<TS_STATUS> { Ok(TS_STATUS { dwDynamicFlags: 0, dwStaticFlags: self.0.kind.get() }) }
     fn QueryInsert(&self, start: i32, end: i32, _: u32, from: *mut i32, to: *mut i32) -> Result<()> {
         unsafe { (*from, *to) = (start, end) };
         Ok(())
@@ -245,4 +248,42 @@ fn picks_in_private_windows_are_not_kept() {
     pick(&context);
     assert_eq!(picks::load(&key), [("bari".to_owned(), ordinary.text())]);
     picks::remove(&key);
+}
+
+#[test]
+fn f12_leaves_passwords_alone() {
+    let desk = TextBox::new();
+    for (label, after) in [(IS_DEFAULT, "আমি"), (IS_PASSWORD, "ami")] {
+        let (page, context, _document) = page(&desk, label);
+        page.text.replace("ami".encode_utf16().collect());
+        page.caret.set((0, 3));
+        assert_eq!(desk.press_in(&context, VK_F12), label == IS_DEFAULT);
+        assert_eq!(page.text(), after);
+    }
+}
+
+/// For the boxes of older programs Windows shows a keyboard an empty document, marked as passing.
+/// It only does so for an installed keyboard, so this is such a document over a real box.
+#[test]
+fn f12_works_in_the_boxes_of_older_programs() {
+    const EM_SETSEL: u32 = 0x00B1;
+    const EM_SETREADONLY: u32 = 0x00CF;
+    let desk = TextBox::new();
+    for class in ["EDIT", "RICHEDIT50W"] {
+        let (empty, context, _document) = page(&desk, IS_DEFAULT);
+        empty.kind.set(TF_SS_TRANSITORY);
+        let old = common::older_box(class);
+        let send = |message, w: usize, l: isize| unsafe { SendMessageW(old, message, Some(WPARAM(w)), Some(LPARAM(l))) };
+        unsafe { SetWindowTextW(old, &HSTRING::from("hi ami\r\nlikhi ")).unwrap() };
+        send(EM_SETSEL, 0, 0);
+        assert!(!desk.press_in(&context, VK_F12), "{class}: nothing is selected");
+        send(EM_SETSEL, 3, -1);
+        assert!(desk.press_in(&context, VK_F12), "{class}");
+        assert_eq!(common::text_of(old), "hi আমি\r\nলিখি ", "{class}");
+        send(EM_SETREADONLY, 1, 0);
+        send(EM_SETSEL, 3, -1);
+        assert!(!desk.press_in(&context, VK_F12), "{class}: read-only text");
+        assert_eq!(empty.text(), "");
+        unsafe { DestroyWindow(old).unwrap() };
+    }
 }

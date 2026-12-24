@@ -40,16 +40,6 @@ pub enum Theme {
     Dark,
 }
 
-/// The key that switches between Bangla and English inside Shobdo.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum SwitchKey {
-    /// As in Avro. Not the default: Avro takes the key first, even from other keyboards.
-    F12,
-    #[default]
-    CtrlSpace,
-    Off,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Choices {
     /// Space puts in the exact Avro spelling, not the best guess.
@@ -58,14 +48,17 @@ pub struct Choices {
     pub number_keys: bool,
     pub large_list: bool,
     pub theme: Theme,
-    pub switch_key: SwitchKey,
+    /// Control and Space switch between Bangla and English.
+    pub ctrl_space: bool,
+    /// F12 turns selected English letters into Bangla.
+    pub f12: bool,
     /// A suggestion the user picks comes first the next time.
     pub remember: bool,
 }
 
 impl Default for Choices {
     fn default() -> Self {
-        Choices { exact_first: false, number_keys: true, large_list: false, theme: Theme::Windows, switch_key: SwitchKey::CtrlSpace, remember: true }
+        Choices { exact_first: false, number_keys: true, large_list: false, theme: Theme::Windows, ctrl_space: true, f12: true, remember: true }
     }
 }
 
@@ -95,11 +88,8 @@ impl Choices {
                 Some(2) => Theme::Dark,
                 _ => normal.theme,
             },
-            switch_key: match read("SwitchKey") {
-                Some(0) => SwitchKey::F12,
-                Some(2) => SwitchKey::Off,
-                _ => normal.switch_key,
-            },
+            ctrl_space: yes("CtrlSpace", normal.ctrl_space),
+            f12: yes("F12", normal.f12),
             remember: yes("Remember", normal.remember),
         }
     }
@@ -113,7 +103,8 @@ impl Choices {
                 ("NumberKeys", self.number_keys as u32),
                 ("LargeList", self.large_list as u32),
                 ("Theme", self.theme as u32),
-                ("SwitchKey", self.switch_key as u32),
+                ("CtrlSpace", self.ctrl_space as u32),
+                ("F12", self.f12 as u32),
                 ("Remember", self.remember as u32),
             ];
             let saved = values.iter().try_for_each(|(name, value)| {
@@ -144,7 +135,7 @@ mod tests {
     fn choices_survive_saving_and_damage() {
         let key = test_key();
         assert_eq!(Choices::load(&key), Choices::default());
-        let all = Choices { exact_first: true, number_keys: false, large_list: true, theme: Theme::Dark, switch_key: SwitchKey::Off, remember: false };
+        let all = Choices { exact_first: true, number_keys: false, large_list: true, theme: Theme::Dark, ctrl_space: false, f12: false, remember: false };
         all.save(&key).unwrap();
         assert_eq!(Choices::load(&key), all);
         unsafe {

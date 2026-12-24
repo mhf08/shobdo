@@ -1,5 +1,5 @@
-//! Presses real keys to see whether the installed keyboard switches with Ctrl+Space and F12.
-//! Only the key chosen in Settings should change the language.
+//! Presses real keys to see whether the installed keyboard switches with Ctrl+Space and turns
+//! selected letters into Bangla with F12.
 //! Run it from an ordinary terminal, and do not type meanwhile.
 #![allow(unused_imports, dead_code)]
 
@@ -41,7 +41,21 @@ struct Desk {
     by_call: bool,
 }
 
+/// Keys go to whatever window is in front. Without this they can end up in the user's own text.
+fn check_front() {
+    let ours = unsafe {
+        let mut class = [0u16; 64];
+        let n = GetClassNameW(GetForegroundWindow(), &mut class) as usize;
+        String::from_utf16_lossy(&class[..n]) == "ShobdoSwitchTest" || title().starts_with("shobdo:")
+    };
+    if !ours {
+        println!("STOPPED: another window is in front");
+        std::process::exit(1);
+    }
+}
+
 fn press(keys: &[VIRTUAL_KEY]) {
+    check_front();
     let key = |k: &VIRTUAL_KEY, flags| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: *k, dwFlags: flags, ..Default::default() } } };
     let down = keys.iter().map(|k| key(k, KEYBD_EVENT_FLAGS(0)));
     let up = keys.iter().rev().map(|k| key(k, KEYEVENTF_KEYUP));
@@ -117,6 +131,56 @@ fn text(window: HWND) -> String {
     String::from_utf16_lossy(&text[..n])
 }
 
+fn title() -> String {
+    let mut text = [0u16; 300];
+    let n = unsafe { GetWindowTextW(GetForegroundWindow(), &mut text) } as usize;
+    String::from_utf16_lossy(&text[..n])
+}
+
+/// The same in a browser. Its page shows the text of its box in the title: `shobdo:text|`.
+fn other_app(program: &str, arguments: &[String]) {
+    let mut child = Command::new(program).args(arguments).spawn().unwrap();
+    let start = Instant::now();
+    while !title().starts_with("shobdo:") && start.elapsed().as_secs() < 15 {
+        wait(200);
+    }
+    wait(1500);
+    let say = |what: &str| println!("{what:<22} {}", title());
+    let ours = || title().starts_with("shobdo:");
+    let keys = |list: &[&[VIRTUAL_KEY]]| {
+        for k in list {
+            if ours() {
+                press(k);
+            }
+            wait(150);
+        }
+        wait(300);
+    };
+    println!("layout there: {:08x}", unsafe { GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), None)).0 as usize as u32 });
+    const AMI: [&[VIRTUAL_KEY]; 4] = [&[VK_A], &[VK_M], &[VK_I], &[VK_SPACE]];
+    keys(&AMI);
+    say("ami");
+    keys(&[&[VK_CONTROL, VK_SPACE]]);
+    keys(&AMI);
+    say("Ctrl+Space, ami");
+    keys(&[&[VK_CONTROL, VK_A], &[VK_BACK]]);
+    keys(&AMI);
+    keys(&AMI);
+    say("in English");
+    keys(&[&[VK_CONTROL, VK_A], &[VK_F12]]);
+    say("F12");
+    keys(&[&[VK_CONTROL, VK_Z]]);
+    say("undone");
+    keys(&[&[VK_CONTROL, VK_A], &[VK_BACK]]);
+    keys(&AMI);
+    say("now, ami");
+    if ours() {
+        press(&[VK_CONTROL, VK_W]);
+    }
+    wait(500);
+    let _ = child.kill();
+}
+
 fn main() {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
@@ -143,10 +207,29 @@ fn main() {
             println!("{what:<22} {:?}", text(window));
         };
         word("ami");
-        for (round, keys) in [("Ctrl+Space, ami", &[VK_CONTROL, VK_SPACE][..]), ("again, ami", &[VK_CONTROL, VK_SPACE]), ("F12, ami", &[VK_F12]), ("again, ami", &[VK_F12])] {
+        for (round, keys) in [("Ctrl+Space, ami", &[VK_CONTROL, VK_SPACE]), ("again, ami", &[VK_CONTROL, VK_SPACE])] {
             press(keys);
             wait(400);
             word(round);
+        }
+        // 4 is the mark of a box of an older program, which shows a keyboard an empty document.
+        match manager.GetFocus().and_then(|d| d.GetTop()).and_then(|c| c.GetStatus()) {
+            Ok(status) => println!("kind of document {:x} {:x}", status.dwDynamicFlags, status.dwStaticFlags),
+            Err(e) => println!("no document: {e}"),
+        }
+        // Letters typed in English, selected, and turned into Bangla.
+        press(&[VK_CONTROL, VK_SPACE]);
+        wait(300);
+        press(&[VK_CONTROL, VK_A]);
+        press(&[VK_BACK]);
+        word("in English");
+        press(&[VK_CONTROL, VK_A]);
+        wait(200);
+        press(&[VK_F12]);
+        wait(400);
+        println!("{:<22} {:?}", "F12", text(window));
+        if let Some(start) = std::env::args().nth(1) {
+            other_app(&start, &std::env::args().skip(2).collect::<Vec<_>>());
         }
         let _ = desk.profiles.ActivateProfile(before.dwProfileType, before.langid, &before.clsid, &before.guidProfile, before.hkl, TF_IPPMF_FORSESSION | TF_IPPMF_DONTCARECURRENTINPUTLANGUAGE);
         wait(300);

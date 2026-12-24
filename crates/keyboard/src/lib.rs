@@ -9,6 +9,7 @@
 mod keys;
 mod list_window;
 mod mode_button;
+mod old_box;
 mod register;
 mod service;
 
