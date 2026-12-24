@@ -10,11 +10,11 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - name: Tests
         shell: powershell
         run: ./dev.ps1 test
       - name: Build
         shell: powershell
-        run: ./dev.ps1 build
+        run: ./dev.ps1 release

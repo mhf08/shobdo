@@ -29,9 +29,10 @@ const FILES: Files = Files {
     window: include_bytes!(concat!(env!("SHOBDO_PAYLOAD"), "/shobdo-settings.exe")),
     icon: include_bytes!("../../../assets/shobdo.ico"),
     licences: include_bytes!(concat!(env!("SHOBDO_PAYLOAD"), "/Licences.txt")),
+    remover: include_bytes!(concat!(env!("SHOBDO_PAYLOAD"), "/shobdo-setup.exe")),
 };
 #[cfg(not(feature = "payload"))]
-const FILES: Files = Files { dll: &[], window: &[], icon: &[], licences: &[] };
+const FILES: Files = Files { dll: &[], window: &[], icon: &[], licences: &[], remover: &[] };
 
 fn main() {
     // Never load a library from the folder this was downloaded to.
@@ -116,7 +117,7 @@ fn uninstall(quiet: bool) -> Result<()> {
 
 fn machine_install() -> Result<()> {
     let places = Places::of_this_pc()?;
-    setup::put_in_place(&FILES, &places, &std::env::current_exe()?)?;
+    setup::put_in_place(&FILES, &places)?;
     register(places.folder.join(DLL), &["/s"])
 }
 

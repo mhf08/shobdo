@@ -25,6 +25,8 @@ pub struct Files<'a> {
     pub window: &'a [u8],
     pub icon: &'a [u8],
     pub licences: &'a [u8],
+    /// This program without its files. It stays on the PC to remove Shobdo.
+    pub remover: &'a [u8],
 }
 
 /// Where it goes.
@@ -58,24 +60,19 @@ impl Places {
     }
 }
 
-/// `me` is the running installer. Its copy in the folder is what uninstalls later.
-pub fn put_in_place(files: &Files, places: &Places, me: &Path) -> io::Result<()> {
+/// Everything comes from the running program. Reading a file by name here would let another program,
+/// without administrator rights, swap it and get into the folder.
+pub fn put_in_place(files: &Files, places: &Places) -> io::Result<()> {
     let folder = &places.folder;
     fs::create_dir_all(folder)?;
     remove_set_aside(folder);
     let mut size = 0;
-    for (name, bytes) in [(DLL, files.dll), (WINDOW, files.window), (ICON, files.icon), (LICENCES, files.licences)] {
+    for (name, bytes) in [(DLL, files.dll), (WINDOW, files.window), (ICON, files.icon), (LICENCES, files.licences), (SETUP, files.remover)] {
         replace(&folder.join(name), bytes)?;
         size += bytes.len();
     }
-    let mine = folder.join(SETUP);
-    if fs::canonicalize(me).ok() != fs::canonicalize(&mine).ok() {
-        let bytes = fs::read(me)?;
-        size += bytes.len();
-        replace(&mine, &bytes)?;
-    }
     shortcut(&places.shortcut, &folder.join(WINDOW))?;
-    entry(places, &mine, size)?;
+    entry(places, &folder.join(SETUP), size)?;
     Ok(())
 }
 

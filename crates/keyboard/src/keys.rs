@@ -28,9 +28,25 @@ impl Modifiers {
     }
 }
 
-fn text(c: u8) -> Key {
+fn ascii(c: u8) -> &'static str {
     let i = (c - b' ') as usize;
-    Key::Text(&ASCII[i..=i])
+    &ASCII[i..=i]
+}
+
+fn text(c: u8) -> Key {
+    Key::Text(ascii(c))
+}
+
+/// What the key types without a Bangla keyboard. Empty if it is not a character.
+pub fn plain(vk: u16, m: Modifiers) -> &'static str {
+    match read(vk, m) {
+        // The two keys to which Avro gives a meaning of its own.
+        Key::Text(".`") if vk == VK_OEM_5.0 => "|",
+        Key::Text(".`") => ".",
+        Key::Text(text) => text,
+        Key::Digit(d) => ascii(b'0' + d),
+        _ => "",
+    }
 }
 
 pub fn read(vk: u16, m: Modifiers) -> Key {
@@ -88,6 +104,13 @@ mod tests {
     const NONE: Modifiers = Modifiers { shift: false, ctrl: false, alt: false, win: false, caps: false };
     const SHIFT: Modifiers = Modifiers { shift: true, ..NONE };
     const CAPS: Modifiers = Modifiers { caps: true, ..NONE };
+
+    #[test]
+    fn plain_characters_for_passwords() {
+        for (vk, m, expected) in [(0x41, NONE, "a"), (0x41, SHIFT, "A"), (0x35, NONE, "5"), (0x35, SHIFT, "%"), (VK_OEM_5.0, SHIFT, "|"), (VK_OEM_5.0, NONE, "\\"), (VK_DECIMAL.0, NONE, "."), (VK_RETURN.0, NONE, "")] {
+            assert_eq!(plain(vk, m), expected);
+        }
+    }
     const CTRL: Modifiers = Modifiers { ctrl: true, ..NONE };
 
     #[test]

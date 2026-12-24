@@ -10,6 +10,8 @@ const VALUE: &str = "Words";
 pub const MOST_WORDS: usize = 5_000;
 const LONGEST_TYPED: usize = 30;
 const LONGEST_BANGLA: usize = 200;
+/// In bytes. More than the most and longest words can take.
+pub const LARGEST: usize = 5 << 20;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OwnWord {
@@ -28,11 +30,17 @@ impl OwnWord {
             && typed.bytes().all(|b| b.is_ascii_alphabetic())
             && !bangla.is_empty()
             && bangla.chars().count() <= LONGEST_BANGLA
-            && !bangla.chars().any(char::is_control)
+            && !bangla.chars().any(|c| c.is_control() || is_hidden(c))
             // Without letters to type, only its Bangla sound can find it.
             && (!typed.is_empty() || bangla.chars().any(|c| ('\u{0985}'..='\u{09B9}').contains(&c)));
         fine.then(|| OwnWord { typed: typed.to_owned(), bangla })
     }
+}
+
+/// Marks that turn text around or break the line without being seen. A list from a stranger could use
+/// them to show one thing and type another. The joiners U+200C and U+200D are ordinary Bangla.
+fn is_hidden(c: char) -> bool {
+    matches!(c, '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
 
 /// One word on each line: letters, tab, Bangla. Also the format of a saved file.
@@ -57,7 +65,7 @@ pub fn read(key: &str) -> Vec<u8> {
     let (key, name) = (HSTRING::from(key), HSTRING::from(VALUE));
     let mut size = 0u32;
     unsafe {
-        if RegGetValueW(HKEY_CURRENT_USER, &key, &name, RRF_RT_REG_BINARY, None, None, Some(&mut size)).is_err() {
+        if RegGetValueW(HKEY_CURRENT_USER, &key, &name, RRF_RT_REG_BINARY, None, None, Some(&mut size)).is_err() || size as usize > LARGEST {
             return Vec::new();
         }
         let mut bytes = vec![0u8; size as usize];
@@ -105,8 +113,9 @@ mod tests {
 
     #[test]
     fn words_that_cannot_work_are_refused() {
-        for (typed, bangla) in [("a b", "ক"), ("a1", "ক"), ("ab", ""), ("ab", "ক\nখ"), ("", "hello"), ("", "।")] {
+        for (typed, bangla) in [("a b", "ক"), ("a1", "ক"), ("ab", ""), ("ab", "ক\nখ"), ("", "hello"), ("", "।"), ("ab", "ক\u{202E}খ"), ("ab", "ক\u{2028}খ")] {
             assert_eq!(OwnWord::new(typed, bangla), None, "{typed} {bangla}");
         }
+        assert!(OwnWord::new("", "র\u{200D}\u{09CD}যাব").is_some(), "the joiners are needed");
     }
 }

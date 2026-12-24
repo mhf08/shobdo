@@ -4,6 +4,7 @@
 //! Picture: `docs/images/list.png`.
 
 use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 use session::Row;
 use settings::{Choices, Colors, LIGHT};
@@ -88,7 +89,7 @@ struct State {
     window: Cell<RECT>,
     /// The word's position while the list is visible.
     shown_at: Cell<Option<RECT>>,
-    on_pick: Box<dyn Fn(usize)>,
+    on_pick: Rc<dyn Fn(usize)>,
 }
 
 impl State {
@@ -151,7 +152,7 @@ impl ListWindow {
             rounded: Cell::new(false),
             window: Cell::default(),
             shown_at: Cell::new(None),
-            on_pick: Box::new(on_pick),
+            on_pick: Rc::new(on_pick),
         });
         unsafe {
             let class = WNDCLASSEXW {
@@ -254,7 +255,9 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, 
                 let row = usize::try_from(y / state.px(ROW)).ok().filter(|_| y >= 0);
                 let index = row.and_then(|r| state.rows.borrow().get(r).map(|r| r.index));
                 if let Some(index) = index {
-                    (state.on_pick)(index);
+                    // The app may switch the keyboard off meanwhile. That frees `state`, so keep what still runs.
+                    let pick = state.on_pick.clone();
+                    pick(index);
                 }
                 Some(LRESULT(0))
             }

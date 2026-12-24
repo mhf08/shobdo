@@ -8,6 +8,7 @@ A Windows keyboard (TSF text service, Rust) that types Bangla the Avro way. Desi
 |---|---|
 | `./dev.ps1 test` | All tests, about a minute at first. No installation needed |
 | `./dev.ps1 check` | Tests, release build, and size, memory, speed and no-network limits |
+| `./dev.ps1 release` | What GitHub runs for a release: build, then the limits that do not depend on speed |
 | `./dev.ps1 build` | `target/release/shobdo-setup.exe` and the files in it |
 | `./dev.ps1 notices` | Refresh `THIRD-PARTY-NOTICES.txt` after changing dependencies |
 | `./dev.ps1 enable` | Only puts the installed keyboard in the user's Win+Space list. No admin rights. **Only when the owner of the PC asks** |
@@ -55,6 +56,9 @@ The user guide is `crates/settings/src/guide.rs`, a page of the Shobdo window. A
 - Popups switch the user to English: not solved, see "Known problems" in `README.md`. `cargo run -p bangla_tsf --example popups` shows it and `layouts` prints what Windows knows, both from an ordinary terminal, with the keyboard installed.
 - The list window has no drop shadow: the shadow alone took 1.5 ms per key.
 - In a real text box a key takes 7 to 13 ms. About 5 ms of that is the box redrawing the word.
+- A pushed tag `v1.2.3` makes GitHub build the installer and a draft release (`release.yml`). Publish only what GitHub built: it has Control Flow Guard, which the toolchain in `.tools` cannot add.
+- The installed `shobdo-setup.exe` is the installer without its files: it can only remove. `dev.ps1 build` makes it first and puts it in the real one.
+- An app that is too busy to be asked may still be a password box. `press_locked` asks again before the first letter. RichEdit never passes the password label on, so "no answer" must stay "not a password".
 - `README.md` links straight to the installer of one version, twice. Change both links with every release.
 - The public address is only in `Cargo.toml` (`repository`). The feedback link and the installer read it from there.
 - `dev.ps1 build` hides the names of local folders in the finished files, and a test checks it.

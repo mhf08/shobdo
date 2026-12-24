@@ -5,9 +5,12 @@
 mod common;
 
 use common::{pump, Picture, TextBox};
-use windows::core::w;
+use std::cell::Cell;
+use std::rc::Rc;
+use windows::core::{implement, Interface, Ref, Result};
 use windows::Win32::Foundation::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
+use windows::Win32::UI::TextServices::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 const EM_POSFROMCHAR: u32 = 0x00D6;
@@ -25,7 +28,7 @@ fn types_and_clicks_in_a_real_text_box() {
         type_("bari");
         let first = desk.text();
         assert_eq!(first, "আমি বারি");
-        let list = FindWindowW(w!("ShobdoList"), None).expect("no suggestion list");
+        let list = common::list().expect("no suggestion list");
         assert!(IsWindowVisible(list).as_bool());
         let (mut place, mut home) = (RECT::default(), RECT::default());
         GetWindowRect(list, &mut place).unwrap();
@@ -58,5 +61,40 @@ fn types_and_clicks_in_a_real_text_box() {
         assert_ne!(desk.text(), format!("তুমি{first}"));
         assert!(desk.text().ends_with(&first));
         println!("after the mouse pick: {}", desk.text());
+    }
+}
+
+/// An app that switches the keyboard off as soon as its text changes.
+#[implement(ITfTextEditSink)]
+struct Impatient {
+    armed: Rc<Cell<bool>>,
+    switch_off: Box<dyn Fn()>,
+}
+
+impl ITfTextEditSink_Impl for Impatient_Impl {
+    fn OnEndEdit(&self, _: Ref<ITfContext>, _: u32, _: Ref<ITfEditRecord>) -> Result<()> {
+        if self.armed.replace(false) {
+            (self.switch_off)();
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn switching_off_during_a_mouse_pick_is_safe() {
+    unsafe {
+        let desk = TextBox::new();
+        for vk in [VK_B, VK_A, VK_R, VK_I] {
+            desk.press(vk);
+        }
+        let list = common::list().expect("no suggestion list");
+        let armed = Rc::new(Cell::new(false));
+        let app: ITfTextEditSink = Impatient { armed: armed.clone(), switch_off: Box::new(desk.switch_off()) }.into();
+        desk.context().cast::<ITfSource>().unwrap().AdviseSink(&ITfTextEditSink::IID, &app).unwrap();
+        armed.set(true);
+        SendMessageW(list, WM_LBUTTONUP, Some(WPARAM(0)), Some(LPARAM(20 + (40 << 16))));
+        assert!(!armed.get() && !IsWindow(Some(list)).as_bool(), "the list must have gone during the click");
+        pump();
+        assert!(!desk.text().is_empty());
     }
 }

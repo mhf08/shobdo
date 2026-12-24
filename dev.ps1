@@ -1,5 +1,5 @@
-# One command for each job. Usage: ./dev.ps1 build | test | check | notices | install | enable | uninstall
-param([ValidateSet('build', 'test', 'check', 'notices', 'install', 'enable', 'uninstall')][string]$Job = 'test')
+# One command for each job. Usage: ./dev.ps1 build | test | check | release | notices | install | enable | uninstall
+param([ValidateSet('build', 'test', 'check', 'release', 'notices', 'install', 'enable', 'uninstall')][string]$Job = 'test')
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
@@ -31,6 +31,8 @@ function Hide-Folders {
         $flag = "--remap-path-prefix=$folder"
         if ($flags -notcontains $flag) { $flags += $flag }
     }
+    # Microsoft's linker can add one more protection, and must not leave us needing its runtime files.
+    if ((rustc -vV) -match '^host: .*-msvc$') { $flags += '-Ccontrol-flow-guard', '-Ctarget-feature=+crt-static' }
     $env:CARGO_ENCODED_RUSTFLAGS = $flags -join [char]0x1f
 }
 
@@ -38,15 +40,20 @@ function Hide-Folders {
 # optimisation and the DLL keeps unused code, networking included.
 function Build-All {
     Hide-Folders
-    Invoke-Cargo rustc --release -p bangla_tsf --crate-type cdylib
-    Invoke-Cargo build --release -p settings --bin shobdo-settings
-    # The installer carries the two files above and the licences.
+    Invoke-Cargo rustc --locked --release -p bangla_tsf --crate-type cdylib
+    Invoke-Cargo build --locked --release -p settings --bin shobdo-settings
+    # The installer carries the two files above, the licences, and itself without files to remove Shobdo later.
+    Invoke-Cargo build --locked --release -p setup
     $env:SHOBDO_PAYLOAD = "$PSScriptRoot\target\payload" -replace '\\', '/'
     $null = New-Item -ItemType Directory -Force $env:SHOBDO_PAYLOAD
-    Copy-Item $Dll, $Settings $env:SHOBDO_PAYLOAD -Force
+    Copy-Item $Dll, $Settings, $Setup $env:SHOBDO_PAYLOAD -Force
     $text = foreach ($name in 'LICENSE', 'THIRD-PARTY-NOTICES.txt') { [IO.File]::ReadAllText("$PSScriptRoot\$name") }
     [IO.File]::WriteAllText("$env:SHOBDO_PAYLOAD/Licences.txt", ($text -join "`r`n`r`n"), (New-Object Text.UTF8Encoding $true))
-    Invoke-Cargo build --release -p setup --features payload
+    Invoke-Cargo build --locked --release -p setup --features payload
+}
+
+function Test-Limits([string[]]$Names) {
+    Invoke-Cargo test --locked --release -p bangla_tsf --test limits '--' --ignored --nocapture --test-threads 1 @Names
 }
 
 # Adds the keyboard to (or removes it from) the signed-in user's list. Needs no admin rights.
@@ -66,11 +73,17 @@ function Invoke-Setup([string[]]$How) {
 
 switch ($Job) {
     'build' { Build-All; Get-Item $Dll, $Settings, $Setup | Select-Object FullName, Length }
-    'test' { Invoke-Cargo test --workspace }
+    'test' { Invoke-Cargo test --locked --workspace }
     'check' {
-        Invoke-Cargo test --workspace
+        Invoke-Cargo test --locked --workspace
         Build-All
-        Invoke-Cargo test --release -p bangla_tsf --test limits '--' --ignored --nocapture --test-threads 1
+        Test-Limits
+    }
+    # For GitHub: its PCs are too uneven to measure speed.
+    'release' {
+        Build-All
+        Test-Limits 'the_file_is_small', 'windows_can_load_it'
+        Get-Item $Setup | Get-FileHash | Select-Object Hash, Path
     }
     'notices' { python -X utf8 tools/notices.py; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
     'install' {

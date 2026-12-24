@@ -65,7 +65,14 @@ fn the_file_is_small_and_has_no_networking() {
             assert!(!text.contains(&own), "the {name} names a folder of this PC: {own}");
         }
     }
+    for file in [&file, &window, &setup] {
+        let flags = u16::from_le_bytes(file[60..64].try_into().map(u32::from_le_bytes).map(|pe| [file[pe as usize + 94], file[pe as usize + 95]]).unwrap());
+        assert_eq!(flags & 0x0160, 0x0160, "random addresses and no code in data"); // HIGH_ENTROPY_VA, DYNAMIC_BASE, NX_COMPAT
+        println!("control flow guard: {}", flags & 0x4000 != 0);
+        assert!(flags & 0x4000 != 0 || !cfg!(target_env = "msvc"), "GitHub's build must have control flow guard");
+    }
     let names = [names, imports(&window), imports(&setup)].concat();
+    assert!(!names.iter().any(|n| n.starts_with("vcruntime") || n.starts_with("msvcp")), "not every PC has these");
     assert!(names.contains(&"user32.dll".to_string()));
     for banned in ["ws2_32", "winhttp", "wininet", "urlmon", "wsock32", "websocket", "iphlpapi", "dnsapi", "mswsock"] {
         assert!(!names.iter().any(|n| n.contains(banned)), "{banned} is a networking library");

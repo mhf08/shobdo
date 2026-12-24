@@ -26,6 +26,18 @@ pub fn pump() {
     }
 }
 
+/// The suggestion list of this test. Tests run side by side, and each has its own.
+pub fn list() -> Option<HWND> {
+    use windows::Win32::System::Threading::GetCurrentThreadId;
+    let mut last = None;
+    loop {
+        last = Some(unsafe { FindWindowExW(None, last, w!("ShobdoList"), None) }.ok()?);
+        if unsafe { GetWindowThreadProcessId(last?, None) == GetCurrentThreadId() } {
+            return last;
+        }
+    }
+}
+
 pub struct TextBox {
     pub edit: HWND,
     manager: ITfThreadMgr,
@@ -78,14 +90,33 @@ impl TextBox {
     /// Text kept by Windows itself, with no window. Keep the document: Windows
     /// crashes if it is dropped while in use.
     pub fn document_without_app(&self) -> (ITfDocumentMgr, ITfContext) {
+        self.document(None)
+    }
+
+    /// The same with text kept by the test.
+    pub fn document_of(&self, store: &ITextStoreACP) -> (ITfDocumentMgr, ITfContext) {
+        self.document(Some(&store.cast().unwrap()))
+    }
+
+    fn document(&self, store: Option<&windows::core::IUnknown>) -> (ITfDocumentMgr, ITfContext) {
         unsafe {
             let document = self.manager.CreateDocumentMgr().unwrap();
             let (mut context, mut cookie) = (None, 0);
-            document.CreateContext(self.app, 0, None::<&windows::core::IUnknown>, &mut context, &mut cookie).unwrap();
+            document.CreateContext(self.app, 0, store, &mut context, &mut cookie).unwrap();
             let context = context.unwrap();
             document.Push(&context).unwrap();
             (document, context)
         }
+    }
+
+    /// The app stops using the keyboard.
+    pub fn switch_off(&self) -> impl Fn() + 'static {
+        let service = self.service.clone();
+        move || { let _ = unsafe { service.Deactivate() }; }
+    }
+
+    pub fn context(&self) -> ITfContext {
+        unsafe { self.manager.GetFocus().expect("no TSF document").GetTop().unwrap() }
     }
 
     pub fn space(&self) {

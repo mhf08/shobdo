@@ -691,8 +691,7 @@ impl Window {
     }
 
     unsafe fn load_file(&self, hwnd: HWND, path: &std::path::Path) {
-        const LARGEST: u64 = 4 << 20;
-        let small = std::fs::metadata(path).is_ok_and(|m| m.len() <= LARGEST);
+        let small = std::fs::metadata(path).is_ok_and(|m| m.len() <= words::LARGEST as u64);
         let found = match std::fs::read(path) {
             Ok(bytes) if small => words::parse(&bytes),
             _ => return self.tell(hwnd, "This file cannot be read.".into()),

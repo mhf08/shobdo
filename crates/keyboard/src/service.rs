@@ -121,12 +121,12 @@ impl Service_Impl {
         takes && (self.current().is_some() || self.may_type_in(context))
     }
 
-    /// Returns whether the key was used.
-    fn press(&self, context: &ITfContext, key: Key) -> bool {
+    /// Returns whether the key was used. `plain` is what it types without a Bangla keyboard.
+    fn press(&self, context: &ITfContext, key: Key, plain: &'static str) -> bool {
         let used = Rc::new(Cell::new(true));
         let (result, document) = (used.clone(), context.clone());
         let done = self.edit(context, TF_ES_READWRITE, move |me, ec| {
-            result.set(me.press_locked(&document, ec, key)?);
+            result.set(me.press_locked(&document, ec, key, plain)?);
             Ok(())
         });
         if done.is_err() {
@@ -136,7 +136,7 @@ impl Service_Impl {
         used.get()
     }
 
-    fn press_locked(&self, context: &ITfContext, ec: u32, key: Key) -> Result<bool> {
+    fn press_locked(&self, context: &ITfContext, ec: u32, key: Key, plain: &'static str) -> Result<bool> {
         // Last line of defence: never add a letter to a word the caret has left.
         if let Some(word) = self.current() {
             let active = self.with_session(|s| s.is_active());
@@ -152,6 +152,13 @@ impl Service_Impl {
             self.forget_letters();
         }
         if !self.with_session(|s| s.is_active()) {
+            // `may_type_in` could not ask if the app was busy. The app no longer gets this key, so type it plainly.
+            if !plain.is_empty() && asks_for_password(context, ec).unwrap_or(false) {
+                let text: Vec<u16> = plain.encode_utf16().collect();
+                let place = unsafe { context.cast::<ITfInsertAtSelection>()?.InsertTextAtSelection(ec, INSERT_TEXT_AT_SELECTION_FLAGS(0), &text)? };
+                self.put_caret_after(context, ec, &place)?;
+                return Ok(true);
+            }
             let key = if self.keys_sent_directly { settings::test_key() } else { settings::KEY.to_owned() };
             let choices = Choices::load(&key);
             self.choices.set(choices);
@@ -221,6 +228,12 @@ impl Service_Impl {
                 // Only the underline is lost if the app refuses this.
                 let _ = property.SetValue(ec, &range, &VARIANT::from(self.underline.get() as i32));
             }
+            self.put_caret_after(context, ec, &range)
+        }
+    }
+
+    fn put_caret_after(&self, context: &ITfContext, ec: u32, range: &ITfRange) -> Result<()> {
+        unsafe {
             let caret = range.Clone()?;
             caret.Collapse(ec, TF_ANCHOR_END)?;
             let mut selection = TF_SELECTION {
@@ -397,7 +410,7 @@ fn asks_for_password(context: &ITfContext, ec: u32) -> Result<bool> {
         }
         let password = std::slice::from_raw_parts(scopes, count as usize)
             .iter()
-            .any(|s| [IS_PASSWORD, IS_NUMERIC_PASSWORD, IS_NUMERIC_PIN].contains(s));
+            .any(|s| [IS_PASSWORD, IS_NUMERIC_PASSWORD, IS_NUMERIC_PIN, IS_ALPHANUMERIC_PIN, IS_ALPHANUMERIC_PIN_SET].contains(s));
         CoTaskMemFree(Some(scopes as *const _));
         Ok(password)
     }
@@ -541,9 +554,10 @@ impl ITfKeyEventSink_Impl for Service_Impl {
     fn OnKeyDown(&self, context: Ref<'_, ITfContext>, key: WPARAM, _: LPARAM) -> Result<BOOL> {
         let used = guard(|| {
             let Some(context) = context.as_ref() else { return false };
-            let key = keys::read(key.0 as u16, Modifiers::now());
+            let (vk, modifiers) = (key.0 as u16, Modifiers::now());
+            let key = keys::read(vk, modifiers);
             if self.wants(context, key) {
-                return self.press(context, key);
+                return self.press(context, key, keys::plain(vk, modifiers));
             }
             if key != Key::Ignore {
                 self.finish();

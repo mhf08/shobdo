@@ -1,5 +1,15 @@
 # Changes
 
+## 0.4.1
+
+Safer in a few rare cases. Everyone should update.
+
+- Shobdo now also stays out of PIN boxes that take letters, and types plain English in a password box whose app was too busy to say what it is.
+- Clicking a suggestion is safe even if the app switches the keyboard off at that moment.
+- A list of words with hidden characters, which could show one thing and type another, is refused.
+- The installer no longer reads files by name after you give it administrator rights.
+- Installers are built by GitHub from the public code, with a proof you can check.
+
 ## 0.4.0
 
 The first public version.

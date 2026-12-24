@@ -1,0 +1,41 @@
+# A version tag builds the installer here, from the public code, and signs a proof of that.
+# The result is a draft: a person reads it and publishes it.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: The tag and the version agree
+        shell: powershell
+        run: |
+          if ((Get-Content Cargo.toml -Raw) -notmatch ('(?m)^version = "' + [regex]::Escape($env:GITHUB_REF_NAME.Substring(1)) + '"')) { throw 'Change the version in Cargo.toml first.' }
+      - name: Tests
+        shell: powershell
+        run: ./dev.ps1 test
+      - name: Build
+        shell: powershell
+        run: ./dev.ps1 release
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: target/release/shobdo-setup.exe
+      - name: Draft
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $hash = (Get-FileHash target/release/shobdo-setup.exe).Hash
+          "SHA-256 of ``shobdo-setup.exe``: ``$hash```n`nBuilt by GitHub from this code. To check: ``gh attestation verify shobdo-setup.exe --repo $env:GITHUB_REPOSITORY``" | Out-File notes.md -Encoding utf8
+          gh release create $env:GITHUB_REF_NAME target/release/shobdo-setup.exe --draft --prerelease --title "Shobdo $($env:GITHUB_REF_NAME.Substring(1))" --notes-file notes.md
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
