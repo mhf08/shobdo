@@ -3,7 +3,7 @@
 </p>
 <h1 align="center">Shobdo · শব্দ</h1>
 <p align="center"><b>লেখো নিজের মতো</b><br>Type Bangla by its sound, in any 64-bit Windows app.</p>
-<p align="center"><a href="../../releases/download/v0.4.1/shobdo-setup.exe"><b>Download for Windows</b></a> · <a href="../../issues/new/choose">Send feedback</a> · <a href="CHANGELOG.md">What is new</a></p>
+<p align="center"><a href="../../releases/download/v0.5.0/shobdo-setup.exe"><b>Download for Windows</b></a> · <a href="../../issues/new/choose">Send feedback</a> · <a href="CHANGELOG.md">What is new</a></p>
 
 ![The Shobdo window](docs/images/window.png)
 
@@ -22,7 +22,7 @@ Type `ami banglay likhi` and get **আমি বাংলায় লিখি*
 
 You need 64-bit Windows 10 or 11 on an Intel or AMD processor.
 
-1. **[Download Shobdo](../../releases/download/v0.4.1/shobdo-setup.exe)** (one file, about 4 MB). If your browser warns you about it, choose **Keep**.
+1. **[Download Shobdo](../../releases/download/v0.5.0/shobdo-setup.exe)** (one file, about 4 MB). If your browser warns you about it, choose **Keep**.
 2. Open `shobdo-setup.exe` from your Downloads folder.
 3. If a blue **"Windows protected your PC"** box appears, click **More info**, then **Run anyway**. It appears because Shobdo has no paid signature yet.
 4. Click **Install**, then **Yes** when Windows asks for permission.
