@@ -1,0 +1,10 @@
+#!/bin/sh
+# Runs as the administrator after the files are in place. A problem here must not fail the
+# installation: signing out and in does the same.
+app="/Library/Input Methods/Shobdo.app"
+person=$(/usr/bin/stat -f %Su /dev/console)
+[ -z "$person" ] || [ "$person" = root ] && exit 0
+# The version that was running, if any. macOS starts the new one when it is needed.
+/usr/bin/killall Shobdo 2>/dev/null
+/bin/launchctl asuser "$(/usr/bin/id -u "$person")" /usr/bin/sudo -u "$person" "$app/Contents/MacOS/Shobdo" --register
+exit 0

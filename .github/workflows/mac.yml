@@ -1,0 +1,30 @@
+# Shobdo for Mac: tests, builds and really types with it. The installer is kept with the run.
+name: mac
+on:
+  push:
+    branches: [mac]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --target aarch64-apple-darwin,x86_64-apple-darwin && rustup default stable
+      - name: Tests
+        run: ./mac.sh test
+      - name: Build
+        run: ./mac.sh build
+      - name: Install and type
+        run: ./mac.sh try
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: shobdo-mac
+          path: |
+            target/mac/Shobdo.pkg
+            target/mac/shots
+          retention-days: 14
