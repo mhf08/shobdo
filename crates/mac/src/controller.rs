@@ -18,6 +18,16 @@ extern "C" {
     fn IsSecureEventInputEnabled() -> u8;
 }
 
+macro_rules! tell {
+    ($($what:tt)*) => {
+        #[cfg(feature = "tell")]
+        if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open("/tmp/shobdo-tell.txt") {
+            use std::io::Write;
+            let _ = writeln!(file, $($what)*);
+        }
+    };
+}
+
 thread_local! {
     static TYPING: RefCell<Typing> = RefCell::new({
         let mut typing = Typing::default();
@@ -65,26 +75,30 @@ define_class!(
     impl Controller {
         #[unsafe(method(handleEvent:client:))]
         fn handle_event(&self, event: Option<&NSEvent>, client: Option<&AnyObject>) -> bool {
-            guard(|| {
+            tell!("key: event {}, client {}, type {:?}, secure {}", event.is_some(), client.is_some(), event.map(|e| e.r#type()), unsafe { IsSecureEventInputEnabled() });
+            let ours = guard(|| {
                 let (Some(event), Some(client)) = (event, client) else { return false };
                 if event.r#type() != NSEventType::KeyDown || unsafe { IsSecureEventInputEnabled() } != 0 {
                     return false;
                 }
                 let key = read(event.keyCode(), Modifiers::from_flags(event.modifierFlags().bits()));
                 TYPING.with(|t| typing::press(t, self.id(), key, &Client(client)))
-            })
-            .unwrap_or(false)
+            });
+            tell!("  ours: {ours:?}");
+            ours.unwrap_or(false)
         }
 
         /// A click elsewhere, or the app wants the word now.
         #[unsafe(method(commitComposition:))]
         fn commit_composition(&self, client: Option<&AnyObject>) {
+            tell!("commit");
             self.finish(client);
         }
 
         /// Another box, app or keyboard.
         #[unsafe(method(deactivateServer:))]
         fn deactivate_server(&self, client: Option<&AnyObject>) {
+            tell!("deactivate");
             self.finish(client);
             unsafe { msg_send![super(self), deactivateServer: client] }
         }
@@ -117,6 +131,7 @@ pub fn run() {
     let name = NSString::from_str(&format!("{id}_Connection")); // also in Info.plist
     let server: Option<Retained<IMKServer>> =
         unsafe { IMKServer::initWithName_bundleIdentifier(IMKServer::alloc(), Some(&name), Some(&id)) };
+    tell!("server {}, class {:?}", server.is_some(), objc2::runtime::AnyClass::get(c"ShobdoController"));
     if server.is_none() {
         return eprintln!("macOS did not accept the keyboard.");
     }

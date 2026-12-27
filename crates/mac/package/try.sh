@@ -49,6 +49,7 @@ screencapture -x "$shots/start.png"
 wait
 cat "$said"
 grep -q ^GOOD "$said"; code=$?
+[ -f /tmp/shobdo-tell.txt ] && { wc -l /tmp/shobdo-tell.txt; head -30 /tmp/shobdo-tell.txt; }
 pgrep -fl "Shobdo.app" || echo "macOS has not started Shobdo."
 log show --last 2m --style compact --predicate 'process == "Shobdo" OR (eventMessage CONTAINS "Shobdo" AND (process == "syspolicyd" OR process == "amfid" OR process == "imklaunchagent" OR process == "box"))' 2>/dev/null | grep -v 'xpc:conn\|SkyLight\|CFPrefs' | cut -c1-240 | tail -6
 exit $code

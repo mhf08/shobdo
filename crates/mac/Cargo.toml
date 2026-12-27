@@ -5,6 +5,10 @@ edition.workspace = true
 license.workspace = true
 publish = false
 
+[features]
+# Notes each step, never keys or text, for GitHub's Macs. Never in a version for people.
+tell = []
+
 [[bin]]
 name = "shobdo-mac"
 path = "src/main.rs"

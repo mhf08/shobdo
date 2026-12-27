@@ -13,7 +13,7 @@ build() {
     export MACOSX_DEPLOYMENT_TARGET=12.0
     # Files for other people must not name folders of the Mac they were built on.
     export RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo --remap-path-prefix=$PWD=shobdo"
-    cargo build --locked --release -p mac --target aarch64-apple-darwin --target x86_64-apple-darwin
+    cargo build --locked --release -p mac ${TELL:+--features tell} --target aarch64-apple-darwin --target x86_64-apple-darwin
     rm -rf "$out"
     mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$out/scripts"
     lipo -create -output "$app/Contents/MacOS/Shobdo" target/{aarch64,x86_64}-apple-darwin/release/shobdo-mac
