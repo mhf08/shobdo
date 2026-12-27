@@ -13,6 +13,7 @@ A Windows keyboard (TSF text service, Rust) that types Bangla the Avro way. Desi
 | `./dev.ps1 notices` | Refresh `THIRD-PARTY-NOTICES.txt` after changing dependencies |
 | `./dev.ps1 enable` | Only puts the installed keyboard in the user's Win+Space list. No admin rights. **Only when the owner of the PC asks** |
 | `./dev.ps1 install` / `uninstall` | Changes the user's PC and needs admin rights. **Only when the owner of the PC asks** |
+| `./mac.sh test` / `build` / `try` | Shobdo for Mac, on a Mac. `try` installs it and types with it: only on GitHub's Macs (`mac.yml`) |
 
 ## Map
 
@@ -24,6 +25,7 @@ A Windows keyboard (TSF text service, Rust) that types Bangla the Avro way. Desi
 | `assets/` | The logo and icon, both drawn by `assets/logo.py`. | |
 | `crates/settings` | The user's choices and own words (registry), colours, and the Shobdo window (`shobdo-settings.exe`): `window.rs` = pages and controls, `draw.rs`, `guide.rs`, `system.rs` | Yes |
 | `crates/setup` | `shobdo-setup.exe`: `lib.rs` = files, shortcut and the Installed-apps entry; `main.rs` = questions and administrator rights | Yes |
+| `crates/mac` | Shobdo for Mac, started: exact spelling only. `keys.rs` and `typing.rs` need no Mac, `controller.rs` is the bridge to macOS, `package/` the installer | Mac code |
 
 Put logic in the lowest crate that can hold it: those tests need no Windows. Most tests read "these keys in, this text out".
 
@@ -68,3 +70,7 @@ The user guide is `crates/settings/src/guide.rs`, a page of the Shobdo window. A
 - `README.md` links straight to the installer of one version, twice. Change both links with every release.
 - The public address is only in `Cargo.toml` (`repository`). The feedback link and the installer read it from there.
 - `dev.ps1 build` hides the names of local folders in the finished files, and a test checks it.
+- Mac code can be checked here: `cargo check -p mac --target aarch64-apple-darwin --target-dir target/mac-aarch64`. Only linking needs a Mac.
+- macOS makes one controller for each text box. They share one `Typing`, and a word belongs to the box it was started in.
+- The Mac version has no signature from Apple, on purpose (it costs money every year). macOS runs it all the same, but only a person can switch it on, in System Settings.
+- macOS gives a keyboard only key events made by the system, and only from the active app. `examples/box.rs` shows two ways that work. If letters stay English, build with `TELL=1 ./mac.sh build`: Shobdo then notes its steps, never the keys, in `/tmp/shobdo-tell.txt`. Never publish such a build.
