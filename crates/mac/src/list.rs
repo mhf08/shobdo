@@ -115,7 +115,9 @@ define_class!(
         }
 
         #[unsafe(method(mouseDown:))]
-        fn mouse_down(&self, _: &NSEvent) {}
+        fn mouse_down(&self, _: &NSEvent) {
+            mac::tell!("mouse down on the list");
+        }
 
         #[unsafe(method(mouseUp:))]
         fn mouse_up(&self, event: &NSEvent) {
@@ -144,6 +146,7 @@ impl Rows {
         let scale = s.fonts.borrow().scale;
         let (y, inside) = (at.y - EDGE * scale, at.x >= 0.0 && at.x <= self.bounds().size.width);
         let index = (inside && y >= 0.0).then(|| s.rows.borrow().get((y / (ROW * scale)) as usize).map(|r| r.index)).flatten();
+        mac::tell!("mouse up on the list at {at:?}, suggestion {index:?}");
         if let Some(index) = index {
             let pick = s.on_pick.clone();
             pick(index);
@@ -265,6 +268,7 @@ impl List {
         self.window.setFrame_display(rect(place.x, place.y, place.width, place.height), true);
         self.window.invalidateShadow();
         self.window.orderFrontRegardless();
+        mac::tell!("window at {:?}, visible {}, number {}", self.window.frame(), self.window.isVisible(), self.window.windowNumber());
     }
 
     pub fn hide(&self) {

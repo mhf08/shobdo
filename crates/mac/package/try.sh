@@ -57,7 +57,7 @@ wait $window
 kill $helper
 cat "$said"
 grep -q ^GOOD "$said"; code=$?
-[ -f /tmp/shobdo-tell.txt ] && { wc -l /tmp/shobdo-tell.txt; head -30 /tmp/shobdo-tell.txt; }
+[ -f /tmp/shobdo-tell.txt ] && { wc -l /tmp/shobdo-tell.txt; grep -v "^key\|ours\|activate" /tmp/shobdo-tell.txt | tail -30; }
 pgrep -fl "Shobdo.app" || echo "macOS has not started Shobdo."
 log show --last 2m --style compact --predicate 'process == "Shobdo" OR (eventMessage CONTAINS "Shobdo" AND (process == "syspolicyd" OR process == "amfid" OR process == "imklaunchagent" OR process == "box"))' 2>/dev/null | grep -v 'Get bundle\|xpc:conn\|SkyLight\|CFPrefs' | cut -c1-240 | tail -6
 exit $code

@@ -7,6 +7,7 @@ use std::rc::Rc;
 use mac::choices::{is_browser, Kept};
 use mac::keys::{is_turn, read, Modifiers};
 use mac::place::Area;
+use mac::tell;
 use mac::typing::{self, Field, Typing};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
@@ -23,16 +24,6 @@ use crate::menu;
 extern "C" {
     /// True while a password is typed anywhere.
     fn IsSecureEventInputEnabled() -> u8;
-}
-
-macro_rules! tell {
-    ($($what:tt)*) => {
-        #[cfg(feature = "tell")]
-        if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open("/tmp/shobdo-tell.txt") {
-            use std::io::Write;
-            let _ = writeln!(file, $($what)*);
-        }
-    };
 }
 
 thread_local! {
@@ -123,6 +114,7 @@ fn update_list(owner: usize, client: &AnyObject) {
     let (rows, page) = TYPING.with_borrow_mut(|t| (t.session().rows(), t.session().page()));
     let (Some(main), true) = (MainThreadMarker::new(), rows.len() > 1) else { return hide_list() };
     let place = Client(client).place();
+    tell!("list: {} rows at {place:?}", rows.len());
     let list = LIST.with_borrow_mut(|l| l.get_or_insert_with(|| Rc::new(List::new(main, picked))).clone());
     LISTED.replace(Some((owner, client.retain())));
     list.show(rows, page, place, KEPT.with_borrow(Kept::choices));
@@ -130,6 +122,7 @@ fn update_list(owner: usize, client: &AnyObject) {
 
 /// A click on a suggestion.
 fn picked(index: usize) {
+    tell!("picked: known box {}", LISTED.with_borrow(Option::is_some));
     if let Some((owner, client)) = LISTED.with_borrow(|l| l.clone()) {
         TYPING.with(|t| typing::pick(t, owner, index, &Client(&client)));
         save_learned();

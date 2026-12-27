@@ -12,8 +12,8 @@ fn guard<T>(f: impl FnOnce() -> T) -> Option<T> {
 #[cfg(target_os = "macos")]
 fn main() {
     use mac::place::Area;
-    use objc2::MainThreadMarker;
-    use objc2_app_kit::{NSApplication, NSBitmapImageFileType};
+    use objc2::{AnyThread, MainThreadMarker};
+    use objc2_app_kit::{NSApplication, NSBitmapImageFileType, NSBitmapImageRep, NSDeviceRGBColorSpace};
     use objc2_foundation::NSDictionary;
     use settings::{Choices, Theme};
 
@@ -36,7 +36,14 @@ fn main() {
         list.show(session.rows(), session.page(), Area { x: 200.0, y: 400.0, width: 0.0, height: 20.0 }, Choices { theme, large_list, ..Choices::default() });
         session.end();
         let view = list.view();
-        let picture = view.bitmapImageRepForCachingDisplayInRect(view.bounds()).unwrap();
+        // Twice as many pixels, as on the screens of most Macs.
+        let size = view.bounds().size;
+        let picture = unsafe {
+            NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel(
+                NSBitmapImageRep::alloc(), std::ptr::null_mut(), size.width as isize * 2, size.height as isize * 2, 8, 4, true, false, NSDeviceRGBColorSpace, 0, 0,
+            )
+        }.unwrap();
+        picture.setSize(size);
         view.cacheDisplayInRect_toBitmapImageRep(view.bounds(), &picture);
         let png = unsafe { picture.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new()) }.unwrap();
         std::fs::write(format!("{folder}/list-{name}.png"), png.to_vec()).unwrap();

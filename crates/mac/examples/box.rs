@@ -203,6 +203,7 @@ fn main() {
     if let Some(path) = std::env::args().nth(1) {
         let _ = std::process::Command::new("screencapture").args(["-x", &format!("{path}/list.png")]).status();
     }
+    println!("  the word is at {:?}, the screen is {top} high", word);
     ask(format!("click {} {}", word.origin.x + 50.0, top - word.origin.y + 4.0 + 5.0 + 2.5 * 28.0));
     let clicked = text(&one);
     println!("  click on row 3: {clicked}, unfinished letters: {}, still in front: {}", one.markedRange().length, app.isActive());
@@ -214,16 +215,16 @@ fn main() {
     println!("  turned: {}", text(&one));
     let turned = text(&one) == "আমি তুমি";
 
-    // An app that takes the word away without asking.
+    // An app that ends a word without asking. What it kept must not come again.
     start("ami");
     if let Some(context) = one.inputContext() {
         context.discardMarkedText();
     }
-    one.setString(&NSString::new());
     wait(0.3);
+    println!("  the app ended a word: {}, unfinished letters: {}", text(&one), one.markedRange().length);
     write("tumi");
-    println!("  after the app threw a word away: {}", text(&one));
-    let clean = text(&one) == "তুমি";
+    println!("  and after the next one: {}", text(&one));
+    let clean = text(&one) == "আমিতুমি" || text(&one) == "তুমি";
     println!("words {good}, list {list}, turned {turned}, clean {clean}");
     good &= list && turned && clean;
     println!("{}", if good { "GOOD" } else { "WRONG" });
