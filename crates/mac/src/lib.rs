@@ -2,3 +2,6 @@
 
 pub mod keys;
 pub mod typing;
+
+/// Our name for macOS. Also in `package/Info.plist` and `mac.sh`.
+pub const ID: &str = "io.github.mhf08.inputmethod.Shobdo";

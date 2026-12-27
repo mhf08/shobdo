@@ -11,6 +11,8 @@ type Source = *const c_void;
 #[link(name = "Carbon", kind = "framework")]
 extern "C" {
     static kTISPropertyBundleID: *const c_void;
+    static kTISPropertyInputSourceIsEnableCapable: *const c_void;
+    static kTISPropertyInputSourceIsSelectCapable: *const c_void;
     static kTISPropertyInputSourceIsEnabled: *const c_void;
     static kTISPropertyInputSourceIsSelected: *const c_void;
     fn TISRegisterInputSource(url: *const c_void) -> i32;
@@ -27,7 +29,7 @@ extern "C" {
 
 /// Runs `f` with Shobdo, if macOS knows it.
 fn with_shobdo<T>(f: impl FnOnce(Source) -> T) -> Option<T> {
-    let ours = NSBundle::mainBundle().bundleIdentifier()?;
+    let ours = NSString::from_str(mac::ID);
     unsafe {
         let list = Retained::from_raw(TISCreateInputSourceList(std::ptr::null(), 1))?;
         let shobdo = list.iter().find(|s| {
@@ -43,23 +45,33 @@ fn say(what: &str, code: i32) -> bool {
     code == 0
 }
 
-/// Tells macOS about Shobdo and puts it in the user's list. Needs no sign-out.
+/// Tells macOS about Shobdo and asks for a place in the user's list. macOS may leave that to the user.
 pub fn register() -> bool {
     let url = NSBundle::mainBundle().bundleURL();
-    let registered = say("registered", unsafe { TISRegisterInputSource(Retained::as_ptr(&url).cast()) });
-    let enabled = with_shobdo(|s| say("enabled", unsafe { TISEnableInputSource(s) }));
-    registered && enabled.unwrap_or_else(|| say("found", -1))
+    say("registered", unsafe { TISRegisterInputSource(Retained::as_ptr(&url).cast()) }) && enable()
+}
+
+pub fn enable() -> bool {
+    with_shobdo(|s| say("asked to enable", unsafe { TISEnableInputSource(s) })).unwrap_or_else(|| say("found", -1))
 }
 
 pub fn select() -> bool {
     with_shobdo(|s| say("selected", unsafe { TISSelectInputSource(s) })).unwrap_or_else(|| say("found", -1))
 }
 
+/// Is it in the user's list?
 pub fn status() -> bool {
     with_shobdo(|s| unsafe {
-        let is = |key| CFBooleanGetValue(TISGetInputSourceProperty(s, key)) != 0;
-        println!("found: yes, enabled: {}, selected: {}", is(kTISPropertyInputSourceIsEnabled), is(kTISPropertyInputSourceIsSelected));
-        true
+        let is = |key| {
+            let value = TISGetInputSourceProperty(s, key);
+            !value.is_null() && CFBooleanGetValue(value) != 0
+        };
+        let enabled = is(kTISPropertyInputSourceIsEnabled);
+        println!(
+            "found: yes, can be enabled: {}, enabled: {enabled}, can be selected: {}, selected: {}",
+            is(kTISPropertyInputSourceIsEnableCapable), is(kTISPropertyInputSourceIsSelectCapable), is(kTISPropertyInputSourceIsSelected)
+        );
+        enabled
     })
     .unwrap_or_else(|| say("found", -1))
 }
