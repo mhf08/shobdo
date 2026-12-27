@@ -33,8 +33,15 @@ if ! "$shobdo" --status; then
 fi
 
 echo "== Type"
-target/debug/examples/box "$shots/typing.png"
-code=$?
+# A proper app, because macOS treats a bare program differently.
+box=target/mac/Box.app said="$PWD/target/mac/box.txt"
+mkdir -p "$box/Contents/MacOS"
+cp target/debug/examples/box "$box/Contents/MacOS/"
+printf '%s' '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>box</string><key>CFBundleIdentifier</key><string>io.github.mhf08.shobdo-box</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>' > "$box/Contents/Info.plist"
+codesign --force --sign - "$box"
+open -W -n --stdout "$said" --stderr "$said" "$box" --args "$PWD/$shots"
+cat "$said"
+grep -q ^GOOD "$said"; code=$?
 pgrep -fl "Shobdo.app" || echo "macOS has not started Shobdo."
-log show --last 2m --style compact --predicate 'process == "Shobdo" OR (eventMessage CONTAINS "Shobdo" AND (process == "syspolicyd" OR process == "amfid" OR process == "imklaunchagent" OR process == "box"))' 2>/dev/null | grep -v 'xpc:conn\|SkyLight\|CFPrefs' | cut -c1-240 | tail -12
+log show --last 2m --style compact --predicate 'process == "Shobdo" OR (eventMessage CONTAINS "Shobdo" AND (process == "syspolicyd" OR process == "amfid" OR process == "imklaunchagent" OR process == "box"))' 2>/dev/null | grep -v 'xpc:conn\|SkyLight\|CFPrefs' | cut -c1-240 | tail -6
 exit $code

@@ -19,5 +19,5 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 objc2-input-method-kit = { version = "0.3", default-features = false, features = ["std", "IMKInputController", "IMKServer", "objc2-app-kit"] }
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
-objc2-app-kit = { version = "0.3", default-features = false, features = ["NSControl", "NSGraphics", "NSGraphicsContext", "NSRunningApplication", "NSScrollView", "NSText", "NSTextInputClient", "NSTextView", "NSView", "NSWindow", "objc2-core-foundation"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["NSDate", "NSGeometry", "NSRunLoop", "objc2-core-foundation"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSControl", "NSGraphics", "NSGraphicsContext", "NSRunningApplication", "NSScrollView", "NSText", "NSTextInputClient", "NSTextInputContext", "NSTextView", "NSView", "NSWindow", "objc2-core-foundation"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSDate", "NSGeometry", "NSProcessInfo", "NSRunLoop", "objc2-core-foundation"] }
