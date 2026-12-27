@@ -1,10 +1,9 @@
 //! The user's own words, kept next to the choices.
 //!
-//! All words are one registry value. Windows replaces a value as a whole, so an app that reads
-//! while the settings window writes gets the old list or the new one, never half of one.
+//! All words are one registry value, or one file on a Mac. Either is replaced as a whole, so an app
+//! that reads while the settings window writes gets the old list or the new one, never half of one.
 
-use windows::core::{Result, HSTRING};
-use windows::Win32::System::Registry::*;
+use crate::store::{self, Result};
 
 const VALUE: &str = "Words";
 pub const MOST_WORDS: usize = 5_000;
@@ -62,20 +61,12 @@ pub fn from_text(text: &str) -> Vec<OwnWord> {
 
 /// The saved bytes. Compare them with the last ones to see whether anything changed.
 pub fn read(key: &str) -> Vec<u8> {
-    let (key, name) = (HSTRING::from(key), HSTRING::from(VALUE));
-    let mut size = 0u32;
-    unsafe {
-        if RegGetValueW(HKEY_CURRENT_USER, &key, &name, RRF_RT_REG_BINARY, None, None, Some(&mut size)).is_err() || size as usize > LARGEST {
-            return Vec::new();
-        }
-        let mut bytes = vec![0u8; size as usize];
-        // Fails if the list grew in between. The next word reads it again.
-        match RegGetValueW(HKEY_CURRENT_USER, &key, &name, RRF_RT_REG_BINARY, None, Some(bytes.as_mut_ptr() as *mut _), Some(&mut size)).is_ok() {
-            true => bytes.truncate(size as usize),
-            false => bytes.clear(),
-        }
-        bytes
-    }
+    store::bytes(key, VALUE, LARGEST)
+}
+
+#[cfg(not(windows))]
+pub fn file(key: &str) -> Option<std::path::PathBuf> {
+    store::file(key, VALUE)
 }
 
 pub fn parse(bytes: &[u8]) -> Vec<OwnWord> {
@@ -83,11 +74,17 @@ pub fn parse(bytes: &[u8]) -> Vec<OwnWord> {
 }
 
 pub fn save(key: &str, words: &[OwnWord]) -> Result<()> {
-    let bytes = to_text(words).into_bytes();
-    unsafe {
-        let (key, name) = (HSTRING::from(key), HSTRING::from(VALUE));
-        RegSetKeyValueW(HKEY_CURRENT_USER, &key, &name, REG_BINARY.0, Some(bytes.as_ptr() as *const _), bytes.len() as u32).ok()
-    }
+    store::save_bytes(key, VALUE, to_text(words).as_bytes())
+}
+
+/// A list a person wrote in a text editor: a space may stand in place of the tab, and a word may
+/// have no letters. Lines that start with # are for people.
+pub fn from_handwriting(text: &str) -> Vec<OwnWord> {
+    let tidy = |line: &str| {
+        let line = line.trim();
+        if line.starts_with(|c: char| c.is_ascii_alphabetic()) { line.replacen(char::is_whitespace, "\t", 1) } else { format!("\t{line}") }
+    };
+    from_text(&text.trim_start_matches('\u{FEFF}').lines().filter(|l| !l.trim_start().starts_with('#')).map(|l| tidy(l) + "\n").collect::<String>())
 }
 
 #[cfg(test)]
@@ -108,7 +105,20 @@ mod tests {
         assert!(parse(&damaged).contains(&words[2]));
         save(&key, &[]).unwrap();
         assert!(parse(&read(&key)).is_empty());
-        unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, &HSTRING::from(&key)).ok().unwrap() };
+        #[cfg(windows)]
+        unsafe {
+            use windows::Win32::System::Registry::*;
+            RegDeleteTreeW(HKEY_CURRENT_USER, &windows::core::HSTRING::from(&key)).ok().unwrap()
+        };
+        #[cfg(not(windows))]
+        std::fs::remove_dir_all(crate::files::folder(&key).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_list_written_by_hand() {
+        let words = from_handwriting("\u{FEFF}# dhk ঢাকা\n\ncu চট্টগ্রাম বিশ্ববিদ্যালয়\nadr\t১২ মিরপুর রোড\r\n  রাজশাহী\nhello\n12 ক\n");
+        let words: Vec<_> = words.iter().map(|w| (w.typed.as_str(), w.bangla.as_str())).collect();
+        assert_eq!(words, [("cu", "চট্টগ্রাম বিশ্ববিদ্যাল\u{9DF}"), ("adr", "১২ মিরপুর রোড"), ("", "রাজশাহী"), ("", "12 ক")]);
     }
 
     #[test]

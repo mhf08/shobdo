@@ -15,13 +15,14 @@ path = "src/main.rs"
 
 [dependencies]
 session = { path = "../session" }
+settings = { path = "../settings" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSEvent", "NSMenu", "NSResponder"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSEnumerator", "NSObject", "NSRange", "NSString", "NSURL"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAccessibility", "NSAlert", "NSAppearance", "NSApplication", "NSAttributedString", "NSBezierPath", "NSButton", "NSCell", "NSControl", "NSColor", "NSEvent", "NSFont", "NSGraphics", "NSMenu", "NSMenuItem", "NSPanel", "NSResponder", "NSScreen", "NSStringDrawing", "NSView", "NSWindow", "NSWorkspace", "objc2-core-foundation"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSAttributedString", "NSBundle", "NSDictionary", "NSEnumerator", "NSGeometry", "NSObject", "NSRange", "NSString", "NSURL", "objc2-core-foundation"] }
 objc2-input-method-kit = { version = "0.3", default-features = false, features = ["std", "IMKInputController", "IMKServer", "objc2-app-kit"] }
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
-objc2-app-kit = { version = "0.3", default-features = false, features = ["NSControl", "NSGraphics", "NSGraphicsContext", "NSRunningApplication", "NSScrollView", "NSText", "NSTextInputClient", "NSTextInputContext", "NSTextView", "NSView", "NSWindow", "objc2-core-foundation"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["NSDate", "NSGeometry", "NSProcessInfo", "NSRunLoop", "objc2-core-foundation"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSBitmapImageRep", "NSImageRep", "NSGraphicsContext", "NSRunningApplication", "NSScrollView", "NSText", "NSTextInputClient", "NSTextInputContext", "NSTextView", "NSTextStorage"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSData", "NSDate", "NSProcessInfo", "NSRunLoop"] }

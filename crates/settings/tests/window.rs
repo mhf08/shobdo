@@ -1,6 +1,8 @@
 //! Opens the real window with test choices and presses its buttons.
 //! Set LOOK_PICTURE to a folder to save pictures of it.
 
+#![cfg(windows)]
+
 #[path = "../../keyboard/tests/common/picture.rs"]
 mod picture;
 #[allow(dead_code)]

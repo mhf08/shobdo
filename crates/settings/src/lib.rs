@@ -1,16 +1,28 @@
 //! The user's choices, shared by the keyboard and the settings window.
 //!
-//! They are kept in the user's part of the registry, which apps in a sandbox can read too.
+//! On Windows they are kept in the user's part of the registry, which apps in a sandbox can read
+//! too. On a Mac they are files.
 //! The keyboard reads them at the start of each word, so a change works at once.
 
 mod colors;
+#[cfg(any(test, not(windows)))]
+mod files;
 pub mod picks;
+#[cfg(windows)]
+mod registry;
 pub mod words;
 
-pub use colors::{taskbar_is_light, Colors, DARK, LIGHT};
+#[cfg(windows)]
+pub use colors::taskbar_is_light;
+pub use colors::{Colors, DARK, LIGHT};
+#[cfg(not(windows))]
+pub use colors::COLORREF;
 
-use windows::core::{Result, HSTRING, PCWSTR};
-use windows::Win32::System::Registry::*;
+#[cfg(not(windows))]
+use files as store;
+#[cfg(windows)]
+use registry as store;
+use store::Result;
 
 pub const KEY: &str = "Software\\Shobdo";
 /// How Windows names the keyboard in a user's list: language, class and profile. A test in the
@@ -20,6 +32,14 @@ pub const TIP: &str = "0845:{3C27F1DC-4B61-4026-A548-39035208596E}{7F5A8D06-9974
 /// A place for tests, so that they never touch the user's own choices.
 pub fn test_key() -> String {
     format!("Software\\Shobdo test {}", test_id())
+}
+
+/// Removes what a test saved, and never the user's own choices.
+pub fn remove_test(key: &str) {
+    if key.starts_with(&test_key()) {
+        let _ = store::remove(key);
+        picks::remove(key);
+    }
 }
 
 /// Different in every run. Windows gives the numbers of ended programs to new ones, which would
@@ -66,14 +86,7 @@ impl Choices {
     /// Anything missing or damaged gets its normal value.
     pub fn load(key: &str) -> Choices {
         let normal = Choices::default();
-        let key = HSTRING::from(key);
-        let read = |name: &str| {
-            let (mut value, mut size) = (0u32, 4u32);
-            let found = unsafe {
-                RegGetValueW(HKEY_CURRENT_USER, &key, &HSTRING::from(name), RRF_RT_REG_DWORD, None, Some(&mut value as *mut _ as *mut _), Some(&mut size))
-            };
-            found.is_ok().then_some(value)
-        };
+        let read = |name: &str| store::number(key, name);
         let yes = |name, normal| match read(name) {
             Some(0) => false,
             Some(1) => true,
@@ -95,41 +108,31 @@ impl Choices {
     }
 
     pub fn save(&self, key: &str) -> Result<()> {
-        unsafe {
-            let mut handle = HKEY::default();
-            RegCreateKeyW(HKEY_CURRENT_USER, &HSTRING::from(key), &mut handle).ok()?;
-            let values = [
-                ("ExactFirst", self.exact_first as u32),
-                ("NumberKeys", self.number_keys as u32),
-                ("LargeList", self.large_list as u32),
-                ("Theme", self.theme as u32),
-                ("CtrlSpace", self.ctrl_space as u32),
-                ("TurnSelection", self.turn as u32),
-                ("Remember", self.remember as u32),
-            ];
-            let saved = values.iter().try_for_each(|(name, value)| {
-                let name = HSTRING::from(*name);
-                RegSetValueExW(handle, PCWSTR(name.as_ptr()), None, REG_DWORD, Some(&value.to_le_bytes())).ok()
-            });
-            let _ = RegCloseKey(handle);
-            saved
-        }
+        store::save_numbers(key, &[
+            ("ExactFirst", self.exact_first as u32),
+            ("NumberKeys", self.number_keys as u32),
+            ("LargeList", self.large_list as u32),
+            ("Theme", self.theme as u32),
+            ("CtrlSpace", self.ctrl_space as u32),
+            ("TurnSelection", self.turn as u32),
+            ("Remember", self.remember as u32),
+        ])
     }
 }
 
 /// Has the user been through the welcome page?
 pub fn welcomed(key: &str) -> bool {
-    unsafe { RegGetValueW(HKEY_CURRENT_USER, &HSTRING::from(key), &HSTRING::from("Welcomed"), RRF_RT_REG_DWORD, None, None, None).is_ok() }
+    store::number(key, "Welcomed").is_some()
 }
 
 pub fn set_welcomed(key: &str) {
-    let yes = 1u32;
-    unsafe { let _ = RegSetKeyValueW(HKEY_CURRENT_USER, &HSTRING::from(key), &HSTRING::from("Welcomed"), REG_DWORD.0, Some(&yes as *const u32 as *const _), 4); }
+    let _ = store::save_numbers(key, &[("Welcomed", 1)]);
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
+    use windows::{core::HSTRING, Win32::System::Registry::*};
 
     #[test]
     fn choices_survive_saving_and_damage() {

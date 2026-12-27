@@ -3,7 +3,14 @@
 #[cfg(target_os = "macos")]
 mod controller;
 #[cfg(target_os = "macos")]
+mod list;
+#[cfg(target_os = "macos")]
+mod menu;
+#[cfg(target_os = "macos")]
 mod sources;
+
+#[cfg(target_os = "macos")]
+use controller::guard;
 
 #[cfg(target_os = "macos")]
 fn main() {

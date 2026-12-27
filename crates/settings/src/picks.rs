@@ -4,6 +4,8 @@
 //! choice made in Notepad would not count in other apps. They can write to a folder that already
 //! exists, but one they make themselves is private too. So only ordinary apps make the folder.
 //!
+//! On a Mac there is only one Shobdo running, in no sandbox, so it is simply a file.
+//!
 //! Each choice adds one line: letters, tab, Bangla. The last line for the same letters counts.
 
 use std::fs;
@@ -11,9 +13,13 @@ use std::io::{Result, Write};
 use std::path::PathBuf;
 use std::time::SystemTime;
 
+#[cfg(windows)]
 use windows::Win32::Foundation::APPMODEL_ERROR_NO_PACKAGE;
+#[cfg(windows)]
 use windows::Win32::Storage::Packaging::Appx::GetCurrentPackageFullName;
 
+#[cfg(not(windows))]
+use crate::files::folder;
 use crate::words::is_hidden;
 
 const FILE: &str = "picks.txt";
@@ -26,6 +32,7 @@ const LONGEST: usize = 60;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Stamp(Option<(u64, SystemTime)>);
 
+#[cfg(windows)]
 fn folder(key: &str) -> Option<PathBuf> {
     if key == crate::KEY {
         return Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Shobdo"));
@@ -104,6 +111,12 @@ pub fn remove(key: &str) {
     }
 }
 
+#[cfg(not(windows))]
+fn is_store_app() -> bool {
+    false
+}
+
+#[cfg(windows)]
 fn is_store_app() -> bool {
     let mut length = 0;
     unsafe { GetCurrentPackageFullName(&mut length, None) != APPMODEL_ERROR_NO_PACKAGE }

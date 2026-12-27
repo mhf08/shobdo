@@ -141,6 +141,7 @@ dependencies = [
  "objc2-foundation",
  "objc2-input-method-kit",
  "session",
+ "settings",
 ]
 
 [[package]]

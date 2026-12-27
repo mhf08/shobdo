@@ -32,6 +32,9 @@ if ! "$shobdo" --status; then
     "$shobdo" --status
 fi
 
+echo "== Pictures of the list"
+target/debug/examples/look "$shots"
+
 echo "== Type"
 # A proper app, because macOS treats a bare program differently.
 box=target/mac/Box.app said="$PWD/target/mac/box.txt"

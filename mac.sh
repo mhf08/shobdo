@@ -39,8 +39,8 @@ build() {
 }
 
 case "${1:-test}" in
-    test) cargo test --locked -p engine -p session -p mac ;;
+    test) cargo test --locked -p engine -p session -p settings -p mac ;;
     build) build ;;
-    try) cargo build --locked -p mac --example box && exec bash crates/mac/package/try.sh "$out/Shobdo.pkg" "$installed" ;;
+    try) cargo build --locked -p mac --examples && exec bash crates/mac/package/try.sh "$out/Shobdo.pkg" "$installed" ;;
     *) echo "Usage: ./mac.sh test | build | try" >&2; exit 2 ;;
 esac

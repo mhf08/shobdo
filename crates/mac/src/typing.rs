@@ -13,6 +13,8 @@ pub trait Field {
     fn show(&self, word: &str);
     /// Put this in for good, in place of the word being typed.
     fn put(&self, word: &str);
+    /// The selected text, if it has at most this many letters and the app shares it.
+    fn selected(&self, most: usize) -> Option<String>;
 }
 
 #[derive(Default)]
@@ -25,6 +27,11 @@ pub struct Typing {
 impl Typing {
     pub fn session(&mut self) -> &mut Session {
         &mut self.session
+    }
+
+    /// Is a word being typed in this box?
+    pub fn is_typing(&self, owner: usize) -> bool {
+        self.owner == owner && self.session.is_active()
     }
 
     /// Letters of a word in another box must never get into this one.
@@ -46,6 +53,11 @@ pub fn press(typing: &RefCell<Typing>, owner: usize, key: Key, field: &dyn Field
         let before = t.session.text().to_owned();
         (before, t.session.takes(key), t.session.press(key))
     };
+    tell(effect, before, field);
+    ours
+}
+
+fn tell(effect: Effect, before: String, field: &dyn Field) {
     match effect {
         Effect::None => {}
         Effect::Show(word) => field.show(&word),
@@ -56,7 +68,29 @@ pub fn press(typing: &RefCell<Typing>, owner: usize, key: Key, field: &dyn Field
         }
         Effect::Erase => field.show(""),
     }
-    ours
+}
+
+/// A click on a suggestion. A late one, for a word that is over, does nothing.
+pub fn pick(typing: &RefCell<Typing>, owner: usize, index: usize, field: &dyn Field) {
+    let effect = {
+        let mut t = typing.borrow_mut();
+        if t.owner != owner {
+            return;
+        }
+        t.session.pick(index)
+    };
+    tell(effect, String::new(), field);
+}
+
+/// Turns selected English letters into Bangla. Returns whether there were any.
+pub fn turn(typing: &RefCell<Typing>, owner: usize, field: &dyn Field) -> bool {
+    finish(typing, owner, field);
+    let Some(text) = field.selected(session::MOST_TO_CONVERT) else { return false };
+    let bangla = typing.borrow_mut().session.convert(&text);
+    if let Some(bangla) = &bangla {
+        field.put(bangla); // apps put it in place of the selection
+    }
+    bangla.is_some()
 }
 
 /// A click, another app, another keyboard: the word stays as it is.

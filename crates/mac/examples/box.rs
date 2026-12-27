@@ -19,6 +19,8 @@ unsafe impl objc2::RefEncode for SystemEvent {
 #[link(name = "ApplicationServices", kind = "framework")]
 extern "C" {
     fn CGEventCreateKeyboardEvent(source: *const std::ffi::c_void, code: u16, down: bool) -> *const SystemEvent;
+    fn CGEventCreateMouseEvent(source: *const std::ffi::c_void, kind: u32, at: objc2_foundation::NSPoint, button: u32) -> *const SystemEvent;
+    fn CGEventSetFlags(event: *const SystemEvent, flags: u64);
     fn CGEventPost(tap: u32, event: *const SystemEvent);
     fn AXIsProcessTrusted() -> u8;
 }
@@ -30,7 +32,7 @@ enum Way {
     System,
 }
 
-/// Where the box asks the helper for keys, one code on each line.
+/// Where the box asks the helper for keys: a code and the modifiers on each line, or "click x y".
 #[cfg(target_os = "macos")]
 const WISHES: &str = "/tmp/shobdo-box-keys";
 
@@ -44,15 +46,24 @@ fn help() -> ! {
     let mut done = 0;
     loop {
         let wishes = std::fs::read_to_string(WISHES).unwrap_or_default();
-        for code in wishes.lines().skip(done).filter_map(|l| l.parse::<u16>().ok()) {
+        for wish in wishes.lines().skip(done) {
             done += 1;
-            if may {
-                for down in [true, false] {
-                    unsafe { CGEventPost(0, CGEventCreateKeyboardEvent(std::ptr::null(), code, down)) };
-                    sleep(Duration::from_millis(10));
+            let n: Vec<f64> = wish.split(' ').filter_map(|n| n.parse().ok()).collect();
+            let [a, b] = n[..] else { continue };
+            for down in [true, false] {
+                unsafe {
+                    let event = if wish.starts_with("click") {
+                        CGEventCreateMouseEvent(std::ptr::null(), if down { 1 } else { 2 }, objc2_foundation::NSPoint::new(a, b), 0)
+                    } else {
+                        let event = CGEventCreateKeyboardEvent(std::ptr::null(), a as u16, down);
+                        CGEventSetFlags(event, b as u64);
+                        event
+                    };
+                    if may {
+                        CGEventPost(0, event);
+                    }
                 }
-            } else {
-                let _ = std::process::Command::new("osascript").args(["-e", &format!("tell application \"System Events\" to key code {code}")]).status();
+                sleep(Duration::from_millis(10));
             }
         }
         sleep(Duration::from_millis(20));
@@ -103,15 +114,17 @@ fn main() {
         }
     };
     let way = std::cell::Cell::new(Way::Helper);
+    let ask = |wish: String| {
+        use std::io::Write;
+        if app.isActive() {
+            let mut file = std::fs::OpenOptions::new().create(true).append(true).open(WISHES).unwrap();
+            writeln!(file, "{wish}").unwrap();
+        }
+        wait(0.5);
+    };
     let press = |code: u16| {
         if way.get() == Way::Helper {
-            use std::io::Write;
-            if app.isActive() {
-                let mut file = std::fs::OpenOptions::new().create(true).append(true).open(WISHES).unwrap();
-                writeln!(file, "{code}").unwrap();
-            }
-            wait(0.5);
-            return;
+            return ask(format!("{code} 0"));
         }
         let event = unsafe { CGEventCreateKeyboardEvent(std::ptr::null(), code, true) };
         let event: Option<Retained<NSEvent>> = unsafe { objc2::msg_send![objc2::class!(NSEvent), eventWithCGEvent: event] };
@@ -169,6 +182,50 @@ fn main() {
         wait(0.3);
         good |= marked > 0 && text(&one) == "আমি বাংলা\u{9df} লিখি" && text(&two) == "তুমি ক";
     }
+
+    // The list: a number key, a click, and what is remembered.
+    way.set(Way::Helper);
+    let start = |letters: &str| {
+        one.setString(&NSString::new());
+        window.makeFirstResponder(Some(&one));
+        wait(0.5);
+        write(letters);
+        text(&one)
+    };
+    let first = start("bari");
+    press(19); // 2
+    let second = text(&one);
+    let after = start("bari");
+    println!("list: first {first}, key 2 {second}, next time {after}");
+    // The third row, counted from the word: a gap, the edge, two rows and a half.
+    let word = unsafe { one.firstRectForCharacterRange_actualRange(objc2_foundation::NSRange::new(0, 1), std::ptr::null_mut()) };
+    let top = objc2_app_kit::NSScreen::screens(main).objectAtIndex(0).frame().size.height;
+    if let Some(path) = std::env::args().nth(1) {
+        let _ = std::process::Command::new("screencapture").args(["-x", &format!("{path}/list.png")]).status();
+    }
+    ask(format!("click {} {}", word.origin.x + 50.0, top - word.origin.y + 4.0 + 5.0 + 2.5 * 28.0));
+    let clicked = text(&one);
+    println!("  click on row 3: {clicked}, unfinished letters: {}, still in front: {}", one.markedRange().length, app.isActive());
+    let list = second != first && after == second && clicked != after && one.markedRange().length == 0;
+
+    one.setString(&NSString::from_str("ami tumi"));
+    one.setSelectedRange(objc2_foundation::NSRange::new(0, 8));
+    ask(format!("49 {}", 0x40000 | 0x20000)); // Control + Shift + Space
+    println!("  turned: {}", text(&one));
+    let turned = text(&one) == "আমি তুমি";
+
+    // An app that takes the word away without asking.
+    start("ami");
+    if let Some(context) = one.inputContext() {
+        context.discardMarkedText();
+    }
+    one.setString(&NSString::new());
+    wait(0.3);
+    write("tumi");
+    println!("  after the app threw a word away: {}", text(&one));
+    let clean = text(&one) == "তুমি";
+    println!("words {good}, list {list}, turned {turned}, clean {clean}");
+    good &= list && turned && clean;
     println!("{}", if good { "GOOD" } else { "WRONG" });
     std::process::exit(!good as i32);
 }

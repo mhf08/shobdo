@@ -27,6 +27,11 @@ fn text(c: u8) -> Key {
     Key::Text(&ASCII[i..=i])
 }
 
+/// Control, Shift and Space: turn the selection into Bangla.
+pub fn is_turn(code: u16, m: Modifiers) -> bool {
+    code == 49 && m.control && m.shift && !m.option && !m.command
+}
+
 /// The letter on this key, small.
 fn letter(code: u16) -> Option<u8> {
     const LETTERS: [(u16, u8); 26] = [
@@ -136,6 +141,9 @@ mod tests {
         }
         assert_eq!(read(51, Modifiers { option: true, ..NONE }), Key::EraseWord);
         assert_eq!(read(56, SHIFT), Key::Ignore);
+        let both = Modifiers { control: true, ..SHIFT };
+        assert!(is_turn(49, both) && read(49, both) == Key::Finish);
+        assert!(!is_turn(49, SHIFT) && !is_turn(49, Modifiers { command: true, ..both }) && !is_turn(0, both));
     }
 
     #[test]

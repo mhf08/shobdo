@@ -3,13 +3,15 @@
 use std::cell::RefCell;
 
 use mac::keys::{read, Modifiers};
-use mac::typing::{finish, press, Field, Typing};
+use mac::choices::Kept;
+use mac::typing::{finish, pick, press, turn, Field, Typing};
 use session::Key;
 
 #[derive(Default)]
 struct App {
     text: RefCell<String>,
     word: RefCell<String>,
+    selected: Option<String>,
 }
 
 impl Field for App {
@@ -19,6 +21,9 @@ impl Field for App {
     fn put(&self, word: &str) {
         self.word.borrow_mut().clear();
         self.text.borrow_mut().push_str(word);
+    }
+    fn selected(&self, most: usize) -> Option<String> {
+        self.selected.clone().filter(|s| s.chars().count() <= most)
     }
 }
 
@@ -109,4 +114,66 @@ fn words_never_mix() {
     finish(&t, one.id(), &one);
     two.keys(&t, " ");
     assert_eq!(two.now(), "তুমি তুমি ");
+}
+
+#[test]
+fn a_click_on_a_suggestion() {
+    let (t, app, other) = (RefCell::new(Typing::default()), App::default(), App::default());
+    app.keys(&t, "bari");
+    let row = t.borrow_mut().session().rows()[1].clone();
+    pick(&t, other.id(), row.index, &other);
+    assert_eq!(other.now(), "", "not the word of this box");
+    pick(&t, app.id(), row.index, &app);
+    assert_eq!(app.now(), row.text);
+    pick(&t, app.id(), row.index, &app);
+    assert_eq!(app.now(), row.text, "a second click comes too late");
+}
+
+#[test]
+fn a_selection_becomes_bangla() {
+    let t = typing();
+    let app = App { selected: Some("ami tumi".into()), ..Default::default() };
+    app.keys(&t, "ki");
+    assert!(turn(&t, app.id(), &app));
+    assert_eq!(app.now(), "কিআমি তুমি", "the word before it is finished first");
+    for selected in [None, Some("আমি".to_owned()), Some("a".repeat(session::MOST_TO_CONVERT + 1))] {
+        let app = App { selected, ..Default::default() };
+        assert!(!turn(&t, app.id(), &app));
+        assert_eq!(app.now(), "");
+    }
+}
+
+#[test]
+fn choices_words_and_picks_work_at_the_next_word() {
+    let key = format!("{} mac", settings::test_key());
+    let (t, app) = (RefCell::new(Typing::default()), App::default());
+    let mut kept = Kept::new(&key);
+    let mut read = |private| kept.read(t.borrow_mut().session(), private);
+
+    read(false);
+    settings::words::save(&key, &[settings::words::OwnWord::new("dhk", "ঢাকা মেডিকেল").unwrap()]).unwrap();
+    read(false);
+    app.keys(&t, "dhk ");
+    assert_eq!(app.now(), "ঢাকা মেডিকেল ");
+
+    let pick_second = |app: &App| {
+        app.keys(&t, "bari");
+        let second = t.borrow_mut().session().rows()[1].clone();
+        pick(&t, app.id(), second.index, app);
+        second.text
+    };
+    read(true);
+    pick_second(&app);
+    assert_eq!(t.borrow_mut().session().take_learned(), None, "nothing from a private window");
+    read(false);
+    let second = pick_second(&app);
+    assert_eq!(t.borrow_mut().session().take_learned(), Some(("bari".to_owned(), second)));
+
+    settings::Choices { exact_first: true, number_keys: false, ..Default::default() }.save(&key).unwrap();
+    read(false);
+    let app = App::default();
+    app.keys(&t, "bari");
+    assert_eq!(app.now(), "[বারি]");
+    assert!(t.borrow_mut().session().rows().iter().all(|r| r.number == 0));
+    settings::remove_test(&key);
 }
