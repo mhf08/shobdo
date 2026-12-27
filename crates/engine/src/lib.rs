@@ -177,8 +177,8 @@ fn load_riti() -> Option<RitiContext> {
         let mut config = Config::default();
         // riti reads (and would trust) learning files in its user folder. Point
         // it at a folder that ordinary programs cannot write to.
-        let windows = std::env::var("SystemRoot").ok()?;
-        if !config.set_user_dir(&windows) || !config.set_layout_file_path("avro_phonetic") {
+        let system = if cfg!(target_os = "macos") { "/System".to_owned() } else { std::env::var("SystemRoot").ok()? };
+        if !config.set_user_dir(&system) || !config.set_layout_file_path("avro_phonetic") {
             return None;
         }
         config.set_phonetic_suggestion(true);
