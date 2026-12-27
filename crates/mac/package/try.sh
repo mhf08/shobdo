@@ -39,17 +39,22 @@ mkdir -p "$box/Contents/MacOS"
 cp target/debug/examples/box "$box/Contents/MacOS/"
 printf '%s' '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>box</string><key>CFBundleIdentifier</key><string>io.github.mhf08.shobdo-box</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>' > "$box/Contents/Info.plist"
 codesign --force --sign - "$box"
+rm -f /tmp/shobdo-box-keys
+target/debug/examples/box --press &
+helper=$!
 echo "in front before: $(lsappinfo info -only name "$(lsappinfo front)")"
 open -W -n --stdout "$said" --stderr "$said" "$box" --args "$PWD/$shots" &
+window=$!
 sleep 3
 open "$box" # it runs already, so this only brings it to the front
 sleep 1
 echo "in front now: $(lsappinfo info -only name "$(lsappinfo front)"), visible: $(lsappinfo visibleProcessList)"
 screencapture -x "$shots/start.png"
-wait
+wait $window
+kill $helper
 cat "$said"
 grep -q ^GOOD "$said"; code=$?
 [ -f /tmp/shobdo-tell.txt ] && { wc -l /tmp/shobdo-tell.txt; head -30 /tmp/shobdo-tell.txt; }
 pgrep -fl "Shobdo.app" || echo "macOS has not started Shobdo."
-log show --last 2m --style compact --predicate 'process == "Shobdo" OR (eventMessage CONTAINS "Shobdo" AND (process == "syspolicyd" OR process == "amfid" OR process == "imklaunchagent" OR process == "box"))' 2>/dev/null | grep -v 'xpc:conn\|SkyLight\|CFPrefs' | cut -c1-240 | tail -6
+log show --last 2m --style compact --predicate 'process == "Shobdo" OR (eventMessage CONTAINS "Shobdo" AND (process == "syspolicyd" OR process == "amfid" OR process == "imklaunchagent" OR process == "box"))' 2>/dev/null | grep -v 'Get bundle\|xpc:conn\|SkyLight\|CFPrefs' | cut -c1-240 | tail -6
 exit $code

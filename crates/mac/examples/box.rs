@@ -1,22 +1,62 @@
 //! Two text boxes and real key events, typed with the installed Shobdo: `./mac.sh try`.
-//! Three ways to press a key, because macOS does not pass every kind on to a keyboard:
-//! as the real keyboard does (needs permission, and types into whatever is in front), through this
-//! program's own queue, and straight to the box.
+//!
+//! macOS does not pass every kind of key event on to a keyboard, so there are two ways to press one:
+//! `Helper`: a second copy of this program (`box --press`), started where it may press real keys.
+//! They go to whatever is in front, so this program asks for one only while it is in front itself.
+//! `System`: an event made by the system, handed to the box.
+
+#[cfg(target_os = "macos")]
+#[repr(C)]
+struct SystemEvent {
+    _hidden: [u8; 0],
+}
+#[cfg(target_os = "macos")]
+unsafe impl objc2::RefEncode for SystemEvent {
+    const ENCODING_REF: objc2::Encoding = objc2::Encoding::Pointer(&objc2::Encoding::Struct("__CGEvent", &[]));
+}
 
 #[cfg(target_os = "macos")]
 #[link(name = "ApplicationServices", kind = "framework")]
 extern "C" {
-    fn CGEventCreateKeyboardEvent(source: *const std::ffi::c_void, code: u16, down: bool) -> *const std::ffi::c_void;
-    fn CGEventPost(tap: u32, event: *const std::ffi::c_void);
+    fn CGEventCreateKeyboardEvent(source: *const std::ffi::c_void, code: u16, down: bool) -> *const SystemEvent;
+    fn CGEventPost(tap: u32, event: *const SystemEvent);
     fn AXIsProcessTrusted() -> u8;
 }
 
 #[cfg(target_os = "macos")]
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Way {
-    Real,
-    Queue,
-    Direct,
+    Helper,
+    System,
+}
+
+/// Where the box asks the helper for keys, one code on each line.
+#[cfg(target_os = "macos")]
+const WISHES: &str = "/tmp/shobdo-box-keys";
+
+/// Presses the keys the box asks for, until it is stopped.
+#[cfg(target_os = "macos")]
+fn help() -> ! {
+    use std::thread::sleep;
+    use std::time::Duration;
+    let may = unsafe { AXIsProcessTrusted() } != 0;
+    println!("the helper may press real keys: {may}");
+    let mut done = 0;
+    loop {
+        let wishes = std::fs::read_to_string(WISHES).unwrap_or_default();
+        for code in wishes.lines().skip(done).filter_map(|l| l.parse::<u16>().ok()) {
+            done += 1;
+            if may {
+                for down in [true, false] {
+                    unsafe { CGEventPost(0, CGEventCreateKeyboardEvent(std::ptr::null(), code, down)) };
+                    sleep(Duration::from_millis(10));
+                }
+            } else {
+                let _ = std::process::Command::new("osascript").args(["-e", &format!("tell application \"System Events\" to key code {code}")]).status();
+            }
+        }
+        sleep(Duration::from_millis(20));
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -33,6 +73,9 @@ fn main() {
     use objc2_foundation::*;
     use session::Key;
 
+    if std::env::args().nth(1).as_deref() == Some("--press") {
+        help();
+    }
     let main = MainThreadMarker::new().unwrap();
     let app = NSApplication::sharedApplication(main);
     app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
@@ -59,40 +102,27 @@ fn main() {
             app.sendEvent(&event);
         }
     };
-    let way = std::cell::Cell::new(Way::Real);
-    let press = |code: u16, text: &str| {
-        for (kind, down) in [(NSEventType::KeyDown, true), (NSEventType::KeyUp, false)] {
-            if way.get() == Way::Real {
-                // Never into someone else's window.
-                if app.isActive() {
-                    unsafe { CGEventPost(0, CGEventCreateKeyboardEvent(std::ptr::null(), code, down)) };
-                }
-                wait(0.03);
-                continue;
+    let way = std::cell::Cell::new(Way::Helper);
+    let press = |code: u16| {
+        if way.get() == Way::Helper {
+            use std::io::Write;
+            if app.isActive() {
+                let mut file = std::fs::OpenOptions::new().create(true).append(true).open(WISHES).unwrap();
+                writeln!(file, "{code}").unwrap();
             }
-            let text = NSString::from_str(text);
-            let event = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
-                kind, NSPoint::new(0.0, 0.0), NSEventModifierFlags::empty(), NSProcessInfo::processInfo().systemUptime(), window.windowNumber(), None, &text, &text, false, code,
-            ).unwrap();
-            if way.get() == Way::Queue {
-                app.postEvent_atStart(&event, false);
-            } else if down {
-                let taken = window.firstResponder().and_then(|r| r.downcast::<NSTextView>().ok()).and_then(|v| v.inputContext()).map(|c| {
-                    c.activate();
-                    c.handleEvent(&event)
-                });
-                if taken != Some(true) {
-                    print!("  not taken: {code} {taken:?}");
-                }
-            }
+            wait(0.5);
+            return;
         }
+        let event = unsafe { CGEventCreateKeyboardEvent(std::ptr::null(), code, true) };
+        let event: Option<Retained<NSEvent>> = unsafe { objc2::msg_send![objc2::class!(NSEvent), eventWithCGEvent: event] };
+        app.sendEvent(&event.unwrap());
         wait(0.25);
     };
     let write = |text: &str| {
         for c in text.chars() {
             let c = c.to_string();
             let code = (0..50).find(|code| c == " " && *code == 49 || matches!(read(*code, Modifiers::default()), Key::Text(t) if t == c)).unwrap();
-            press(code, &c);
+            press(code);
         }
     };
     let text = |b: &Retained<NSTextView>| b.string().to_string();
@@ -110,10 +140,9 @@ fn main() {
     sources::select();
     wait(2.0);
     sources::status();
-    println!("active: {}, may press real keys: {}", app.isActive(), unsafe { AXIsProcessTrusted() } != 0);
 
     let mut good = false;
-    for next in [Way::Real, Way::Queue, Way::Direct] {
+    for next in [Way::Helper, Way::System] {
         way.set(next);
         for b in [&one, &two] {
             b.setString(&NSString::new());
@@ -134,7 +163,7 @@ fn main() {
         write("tumi ");
         println!("  other box      [{}] [{}]", text(&one), text(&two));
         write("ke");
-        press(51, "\u{7f}");
+        press(51);
         println!("  Backspace      [{}]", text(&two));
         window.makeFirstResponder(None);
         wait(0.3);
