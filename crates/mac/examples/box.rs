@@ -77,9 +77,12 @@ fn main() {
             if way.get() == Way::Queue {
                 app.postEvent_atStart(&event, false);
             } else if down {
-                let taken = NSTextInputContext::currentInputContext(main).map(|c| c.handleEvent(&event));
+                let taken = window.firstResponder().and_then(|r| r.downcast::<NSTextView>().ok()).and_then(|v| v.inputContext()).map(|c| {
+                    c.activate();
+                    c.handleEvent(&event)
+                });
                 if taken != Some(true) {
-                    println!("  the box did not take {code}: {taken:?}");
+                    print!("  not taken: {code} {taken:?}");
                 }
             }
         }
@@ -94,8 +97,15 @@ fn main() {
     };
     let text = |b: &Retained<NSTextView>| b.string().to_string();
 
-    wait(2.0);
-    println!("window in front: {}", window.isKeyWindow());
+    for _ in 0..12 {
+        wait(1.0);
+        if app.isActive() {
+            break;
+        }
+        app.activate();
+        window.makeKeyAndOrderFront(None);
+    }
+    println!("active: {}, window in front: {}", app.isActive(), window.isKeyWindow());
     sources::enable();
     sources::select();
     wait(2.0);

@@ -39,7 +39,14 @@ mkdir -p "$box/Contents/MacOS"
 cp target/debug/examples/box "$box/Contents/MacOS/"
 printf '%s' '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>box</string><key>CFBundleIdentifier</key><string>io.github.mhf08.shobdo-box</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>' > "$box/Contents/Info.plist"
 codesign --force --sign - "$box"
-open -W -n --stdout "$said" --stderr "$said" "$box" --args "$PWD/$shots"
+echo "in front before: $(lsappinfo info -only name "$(lsappinfo front)")"
+open -W -n --stdout "$said" --stderr "$said" "$box" --args "$PWD/$shots" &
+sleep 3
+open "$box" # it runs already, so this only brings it to the front
+sleep 1
+echo "in front now: $(lsappinfo info -only name "$(lsappinfo front)"), visible: $(lsappinfo visibleProcessList)"
+screencapture -x "$shots/start.png"
+wait
 cat "$said"
 grep -q ^GOOD "$said"; code=$?
 pgrep -fl "Shobdo.app" || echo "macOS has not started Shobdo."
