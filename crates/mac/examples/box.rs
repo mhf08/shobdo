@@ -50,6 +50,11 @@ fn help() -> ! {
             done += 1;
             let n: Vec<f64> = wish.split(' ').filter_map(|n| n.parse().ok()).collect();
             let [a, b] = n[..] else { continue };
+            if wish.starts_with("click") && may {
+                // A hand moves the mouse there first.
+                unsafe { CGEventPost(0, CGEventCreateMouseEvent(std::ptr::null(), 5, objc2_foundation::NSPoint::new(a, b), 0)) };
+                sleep(Duration::from_millis(100));
+            }
             for down in [true, false] {
                 unsafe {
                     let event = if wish.starts_with("click") {
@@ -192,6 +197,14 @@ fn main() {
         write(letters);
         text(&one)
     };
+    // Do clicks of this test arrive at all? One on the second box must move the caret there.
+    let top = objc2_app_kit::NSScreen::screens(main).objectAtIndex(0).frame().size.height;
+    window.makeFirstResponder(Some(&one));
+    let corner = window.frame().origin;
+    ask(format!("click {} {}", corner.x + 300.0, top - corner.y - 40.0));
+    let clicks = window.firstResponder().is_some_and(|r| Retained::as_ptr(&r).cast::<()>() == Retained::as_ptr(&two).cast::<()>());
+    println!("clicks arrive: {clicks}");
+
     let first = start("bari");
     press(19); // 2
     let second = text(&one);
@@ -199,7 +212,6 @@ fn main() {
     println!("list: first {first}, key 2 {second}, next time {after}");
     // The third row, counted from the word: a gap, the edge, two rows and a half.
     let word = unsafe { one.firstRectForCharacterRange_actualRange(objc2_foundation::NSRange::new(0, 1), std::ptr::null_mut()) };
-    let top = objc2_app_kit::NSScreen::screens(main).objectAtIndex(0).frame().size.height;
     if let Some(path) = std::env::args().nth(1) {
         let _ = std::process::Command::new("screencapture").args(["-x", &format!("{path}/list.png")]).status();
     }
