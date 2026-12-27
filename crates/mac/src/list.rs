@@ -191,7 +191,9 @@ impl Rows {
                 // Bangla has a matra to colour. Anything else (English, emoji) is underlined.
                 let bangla = row.text.chars().any(|c| ('\u{0980}'..='\u{09FF}').contains(&c));
                 let y = if bangla { baseline - fonts.matra } else { baseline + px(3.0) };
-                fill(rect(left, y, font.width(&row.text), px(2.0)), 0.0, c.line);
+                // Half a point more, on whole pixels: no edge of the matra may show around it.
+                let y = (y * 2.0).floor() / 2.0;
+                fill(rect(left - 0.5, y, font.width(&row.text) + 0.5, px(2.0)), 0.0, c.line);
             }
             top += px(ROW);
         }

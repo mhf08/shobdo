@@ -52,6 +52,9 @@ sleep 3
 open "$box" # it runs already, so this only brings it to the front
 sleep 1
 echo "in front now: $(lsappinfo info -only name "$(lsappinfo front)"), visible: $(lsappinfo visibleProcessList)"
+echo "windows, the front one first:"
+osascript -l JavaScript -e 'ObjC.import("CoreGraphics"); ObjC.bindFunction("CFMakeCollectable", ["id", ["void *"]]);
+ObjC.deepUnwrap($.CFMakeCollectable($.CGWindowListCopyWindowInfo(1, 0))).slice(0, 12).map(w => { const b = w.kCGWindowBounds; return `  ${w.kCGWindowOwnerName}, layer ${w.kCGWindowLayer}, ${b.X} ${b.Y} ${b.Width}x${b.Height}`; }).join("\n")' 2>&1
 screencapture -x "$shots/start.png"
 wait $window
 kill $helper
