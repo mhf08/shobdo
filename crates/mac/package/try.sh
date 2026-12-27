@@ -21,10 +21,13 @@ spctl --assess --verbose=4 "$app" 2>&1
 echo "== Is it a keyboard now?"
 "$shobdo" --register
 if ! "$shobdo" --status; then
-    # What a person does in System Settings, Keyboard, Input Sources.
-    defaults write com.apple.HIToolbox AppleEnabledInputSources -array-add \
-        "<dict><key>Bundle ID</key><string>$(defaults read "$app/Contents/Info" CFBundleIdentifier)</string><key>InputSourceKind</key><string>Keyboard Input Method</string></dict>"
-    killall cfprefsd TextInputMenuAgent TextInputSwitcher 2>/dev/null
+    # What System Settings writes when a person adds a keyboard. Newer versions of macOS keep the
+    # ones that are not Apple's in a place of their own.
+    entry="<dict><key>Bundle ID</key><string>$(defaults read "$app/Contents/Info" CFBundleIdentifier)</string><key>InputSourceKind</key><string>Keyboard Input Method</string></dict>"
+    defaults write com.apple.HIToolbox AppleEnabledInputSources -array-add "$entry"
+    defaults write com.apple.inputsources AppleEnabledThirdPartyInputSources -array-add "$entry"
+    defaults read com.apple.inputsources
+    killall cfprefsd TextInputMenuAgent TextInputSwitcher imklaunchagent 2>/dev/null
     sleep 3
     "$shobdo" --status
 fi
@@ -33,5 +36,5 @@ echo "== Type"
 target/debug/examples/box "$shots/typing.png"
 code=$?
 pgrep -fl "Shobdo.app" || echo "macOS has not started Shobdo."
-log show --last 2m --style compact --predicate 'process == "Shobdo" OR (eventMessage CONTAINS "Shobdo" AND (process == "syspolicyd" OR process == "amfid" OR process == "launchd"))' 2>/dev/null | cut -c1-260 | tail -14
+log show --last 2m --style compact --predicate 'process == "Shobdo" OR (eventMessage CONTAINS "Shobdo" AND (process == "syspolicyd" OR process == "amfid" OR process == "imklaunchagent" OR process == "box"))' 2>/dev/null | grep -v 'xpc:conn\|SkyLight\|CFPrefs' | cut -c1-240 | tail -12
 exit $code
