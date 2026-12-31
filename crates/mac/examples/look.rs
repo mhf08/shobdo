@@ -1,5 +1,5 @@
 //! Pictures of the suggestion list and of every page of the window: `look <folder>`.
-//! Fails if a page of the guide does not fit: the window has no scrolling.
+//! Presses its buttons, too. Fails if one does nothing, or if a page of the guide does not fit: the window has no scrolling.
 
 #[cfg(target_os = "macos")]
 #[path = "../src/list.rs"]
@@ -52,7 +52,9 @@ fn main() {
     let words = [("", "সুন্দরবন"), ("adr", "১২ মিরপুর রোড, ঢাকা"), ("dmc", "ঢাকা মেডিকেল কলেজ"), ("", "রাজশাহী")];
     settings::words::save(&key, &words.map(|(t, b)| settings::words::OwnWord::new(t, b).unwrap())).unwrap();
     let ui = window::open(main, &key, window::Page::Settings);
-    let mut fits = true;
+    let tried = ui.try_words();
+    println!("the buttons of the window: {tried:?}");
+    let mut fits = tried.is_ok();
     for (name, theme) in [("light", Theme::Light), ("dark", Theme::Dark)] {
         ui.look(theme);
         for page in [window::Page::Settings, window::Page::Words, window::Page::About, window::Page::Welcome] {
@@ -71,7 +73,7 @@ fn main() {
         }
     }
     settings::remove_test(&key);
-    println!("every page fits: {fits}");
+    println!("every button works and every page fits: {fits}");
     std::process::exit(!fits as i32);
 }
 

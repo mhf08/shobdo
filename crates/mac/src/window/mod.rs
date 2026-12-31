@@ -400,6 +400,7 @@ pub fn open(main: MainThreadMarker, key: &str, page: Page) -> Rc<Ui> {
     let first = UI.with(|u| u.set(ui.clone()).is_ok());
     assert!(first, "one window is enough");
     ui.dress();
+    ui.fill_list(None); // the table counted its rows before there were any
     ui.go_to(page);
     ui.window.center();
     ui
@@ -699,6 +700,37 @@ impl Ui {
         }
         self.dress();
         self.show_controls();
+    }
+
+    /// Presses the buttons of "My words" as a person does, and says what went wrong.
+    #[allow(dead_code)] // for `examples/look.rs`
+    pub fn try_words(&self) -> Result<(), String> {
+        let press = |id| self.buttons.get().into_iter().flatten().filter(|b| b.tag() == id).for_each(|b| unsafe { b.performClick(None) });
+        let rows = || self.words.get().map_or(0, |(_, table)| table.numberOfRows());
+        let is = |what: &str, good: bool| if good { Ok(()) } else { Err(format!("{what}: {} rows, {:?}", rows(), self.my.borrow().news())) };
+        press(FIRST_NAV + 1);
+        let before = rows();
+        is("the words are shown", self.page.get() == Words && before > 0 && before as usize == self.my.borrow().list.len())?;
+        self.set_boxes("tst", "পরীক্ষা");
+        press(ADD);
+        is("add", rows() == before + 1 && self.selected().is_some())?;
+        self.change_word();
+        is("change", self.field(TYPED_BOX).is_some_and(|b| b.stringValue().to_string() == "tst"))?;
+        self.set_boxes("tst", "পরীক্ষাগার");
+        press(ADD);
+        is("save", rows() == before + 1 && self.my.borrow().list.iter().any(|w| w.bangla == "পরীক্ষাগার"))?;
+        self.remove_word();
+        is("remove", rows() == before)?;
+        press(UNDO);
+        is("undo", rows() == before + 1)?;
+        self.remove_word();
+        is("remove again", rows() == before)?;
+        let exact = self.choices.get().exact_first;
+        press(FIRST_NAV);
+        press(if exact { BEST_GUESS } else { EXACT_SPELLING });
+        is("a choice is saved", Choices::load(&self.key).exact_first != exact)?;
+        press(if exact { EXACT_SPELLING } else { BEST_GUESS });
+        is("and changed back", Choices::load(&self.key).exact_first == exact)
     }
 
     #[allow(dead_code)] // for pictures

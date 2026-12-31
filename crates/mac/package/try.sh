@@ -23,8 +23,9 @@ sleep 5
 pgrep -fl ShobdoWindow || { echo "The Shobdo window did not open."; exit 1; }
 screencapture -x "$shots/installed.png"
 "$shobdo" --enable # the same as "Add it" in the window
-sleep 5
+sleep 25 # System Settings is slow on these Macs
 screencapture -x "$shots/asked.png"
+perl -e 'alarm 45; exec @ARGV' osascript -l JavaScript -e 'Application("System Events").processes.byName("System Settings").windows().map(w => `${w.name()}: ` + w.entireContents().map(e => { try { return e.role() + " " + (e.name() || e.value() || e.description() || ""); } catch (_) { return ""; } }).filter(t => /Button|StaticText|Sheet/.test(t)).join(" | ")).join("\n")' 2>&1 | cut -c1-900
 echo "== Is it a keyboard now?"
 "$shobdo" --register
 if ! "$shobdo" --status; then
