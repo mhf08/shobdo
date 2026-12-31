@@ -25,11 +25,11 @@ A Windows keyboard (TSF text service, Rust) that types Bangla the Avro way. Desi
 | `assets/` | The logo and icon, both drawn by `assets/logo.py`. | |
 | `crates/settings` | The user's choices and own words (registry), colours, and the Shobdo window (`shobdo-settings.exe`): `window.rs` = pages and controls, `draw.rs`, `guide.rs`, `system.rs` | Yes |
 | `crates/setup` | `shobdo-setup.exe`: `lib.rs` = files, shortcut and the Installed-apps entry; `main.rs` = questions and administrator rights | Yes |
-| `crates/mac` | Shobdo for Mac, started: exact spelling only. `keys.rs` and `typing.rs` need no Mac, `controller.rs` is the bridge to macOS, `package/` the installer | Mac code |
+| `crates/mac` | Shobdo for Mac. `keys.rs`, `typing.rs`, `choices.rs`, `place.rs` and `my_words.rs` need no Mac. `controller.rs` is the bridge to macOS, `list.rs` the list, `window/` the Shobdo window (a program of its own inside the app), `package/` the installer | Mac code |
 
 Put logic in the lowest crate that can hold it: those tests need no Windows. Most tests read "these keys in, this text out".
 
-The user guide is `crates/settings/src/guide.rs`, a page of the Shobdo window. A test types its examples into the engine. Update it when behaviour changes. No scrolling: a test checks that every page fits.
+The user guide is `crates/settings/src/guide.rs`, a page of the Shobdo window on Windows and on the Mac (`MAC` chooses the keys it names). A test types its examples into the engine. Update it when behaviour changes. No scrolling: a test checks that every page fits.
 
 ## Rules that must not be broken
 
@@ -74,3 +74,5 @@ The user guide is `crates/settings/src/guide.rs`, a page of the Shobdo window. A
 - macOS makes one controller for each text box. They share one `Typing`, and a word belongs to the box it was started in.
 - The Mac version has no signature from Apple, on purpose (it costs money every year). macOS runs it all the same, but only a person can switch it on, in System Settings.
 - macOS gives a keyboard only key events made by the system, and only from the active app. `examples/box.rs` shows two ways that work. If letters stay English, build with `TELL=1 ./mac.sh build`: Shobdo then notes its steps, never the keys, in `/tmp/shobdo-tell.txt`. Never publish such a build.
+- "Add it" in the Mac window makes System Settings ask "Allow Shobdo to enable Shobdo?". Only a person can press Allow, so `try.sh` writes the choice into the settings of the test Mac instead.
+- The Mac pictures (`examples/look.rs`) appear in the notes of the run on GitHub, in pieces: `package/sheet.py`. The full ones are in the run's files, which need a sign-in.

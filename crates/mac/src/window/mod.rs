@@ -678,7 +678,7 @@ impl Ui {
                 self.go_to(Settings);
             }
             ADD_KEYBOARD | WELCOME_ADD => {
-                // macOS asks the user itself. If that led nowhere, open the page where it can be done by hand.
+                // macOS opens System Settings and asks "Allow Shobdo to enable Shobdo?". If that led nowhere, open the page where it can be done by hand.
                 if self.asked.replace(true) || !sources::enable() {
                     visit("x-apple.systempreferences:com.apple.Keyboard-Settings.extension");
                 }
@@ -991,7 +991,7 @@ impl Ui {
                     text(more, Font::Small, c.soft, X + 46.0, y + 16.0, 330.0, 20.0);
                 };
                 self.card(CARD_X, 50.0, CARD_WIDTH, 70.0);
-                step("1", 69.0, "Add Shobdo to your keyboards", "Your Mac asks you once.");
+                step("1", 69.0, "Add Shobdo to your keyboards", "System Settings opens. Click Allow there.");
                 if self.listed.get() {
                     write("Added", Font::Strong, c.line, Area(X, 50.0, RIGHT - X, 70.0), Side::Right);
                 }
@@ -1149,7 +1149,7 @@ impl Ui {
             }
             Guide => guide::read_aloud(guide::TABS[self.tab.get()].1),
             About => format!("{PRIVACY} Thanks to {THANKS}"),
-            Welcome => "1. Add Shobdo to your keyboards. 2. Choose Shobdo at the top of the screen. 3. Type shundor, then press Space.".into(),
+            Welcome => "1. Add Shobdo to your keyboards. System Settings opens. Click Allow there. 2. Choose Shobdo at the top of the screen. 3. Type shundor, then press Space.".into(),
         }
     }
 }

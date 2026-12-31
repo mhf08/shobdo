@@ -24,8 +24,6 @@ jobs:
         run: crates/mac/package/report.sh test
       - name: Build
         run: crates/mac/package/report.sh build
-        env:
-          TELL: 1 # until a click on the list works
       - name: Install and type
         run: crates/mac/package/report.sh try
       - name: Pictures of every page

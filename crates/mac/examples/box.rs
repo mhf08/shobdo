@@ -200,13 +200,6 @@ fn main() {
         write(letters);
         text(&one)
     };
-    // Do clicks of this test arrive at all? One on the second box must move the caret there.
-    let top = objc2_app_kit::NSScreen::screens(main).objectAtIndex(0).frame().size.height;
-    window.makeFirstResponder(Some(&one));
-    let at = window.convertRectToScreen(two.convertRect_toView(two.bounds(), None));
-    ask(format!("click {} {}", at.origin.x + 100.0, top - at.origin.y - at.size.height / 2.0));
-    let clicks = window.firstResponder().is_some_and(|r| Retained::as_ptr(&r).cast::<()>() == Retained::as_ptr(&two).cast::<()>());
-    println!("clicks arrive: {clicks}; the mouse is at {:?}, the box at {at:?}", NSEvent::mouseLocation());
     if !app.isActive() {
         #[allow(deprecated)]
         app.activateIgnoringOtherApps(true);
@@ -255,7 +248,7 @@ fn main() {
     let clean = text(&one) == "আমিতুমি" || text(&one) == "তুমি";
     println!("click on the list {click}");
     println!("words {good}, list {list}, turned {turned}, clean {clean}");
-    good &= list && turned && clean && (click || !clicks);
+    good &= list && turned && clean && click;
     println!("{}", if good { "GOOD" } else { "WRONG" });
     std::process::exit(!good as i32);
 }

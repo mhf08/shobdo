@@ -3,7 +3,7 @@
 set -uo pipefail
 log=$(mktemp)
 pictures() {
-    python3 -m venv target/py && target/py/bin/pip -q install pillow==12.0.0 && target/py/bin/python crates/mac/package/sheet.py make "$1"
+    python3 -m venv target/py && target/py/bin/pip -q install pillow==12.3.0 && target/py/bin/python crates/mac/package/sheet.py make "$1"
 }
 if [ "$1" = pictures ]; then pictures "$2"; else ./mac.sh "$1"; fi 2>&1 | tee "$log"
 code=${PIPESTATUS[0]}
