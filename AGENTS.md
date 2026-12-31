@@ -76,3 +76,4 @@ The user guide is `crates/settings/src/guide.rs`, a page of the Shobdo window on
 - macOS gives a keyboard only key events made by the system, and only from the active app. `examples/box.rs` shows two ways that work. If letters stay English, build with `TELL=1 ./mac.sh build`: Shobdo then notes its steps, never the keys, in `/tmp/shobdo-tell.txt`. Never publish such a build.
 - "Add it" in the Mac window makes System Settings ask "Allow Shobdo to enable Shobdo?". Only a person can press Allow, so `try.sh` writes the choice into the settings of the test Mac instead.
 - The Mac pictures (`examples/look.rs`) appear in the notes of the run on GitHub, in pieces: `package/sheet.py`. The full ones are in the run's files, which need a sign-in.
+- A pushed tag `mac-test-2` makes GitHub publish a Mac test version **at once**, not as a draft (`mac-release.yml`, text in `crates/mac/package/notes.md`). **Only when the owner asks.**
