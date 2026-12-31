@@ -60,3 +60,13 @@ A public test with 9,116 words that other people wrote in English letters (Daksh
 - **Rust:** the keyboard is loaded into every app, so it must be small, start at once and make memory mistakes hard.
 - **No browser engine or UI framework:** the windows are drawn with plain Windows calls.
 - **MPL 2.0:** the same licence as Avro and riti. No GPL data, so that everybody can use Shobdo freely.
+
+## On the Mac
+
+The Mac version is being tested and is not released yet. It uses the same spelling, suggestions, choices and guide. Only what touches the system is different.
+
+- macOS starts Shobdo as one small program for all apps. It gets each key from the app in front, and the word being typed belongs to the text box it was started in.
+- The Shobdo window is a second program inside the first, so the keyboard stays small and Shobdo can be used in its own window.
+- The user's words, choices and picks are three files in `~/Library/Application Support/Shobdo`. Picks made in a web browser are never kept there, because a Mac browser does not say whether its window is private.
+- macOS, not Shobdo, switches between keyboards. So there is no Ctrl + Space, but Control + Shift + Space turns selected letters into Bangla as on Windows.
+- Shobdo has no paid signature from Apple. The user allows it once in System Settings.
