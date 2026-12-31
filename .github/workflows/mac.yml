@@ -28,13 +28,16 @@ jobs:
           TELL: 1 # until a click on the list works
       - name: Install and type
         run: crates/mac/package/report.sh try
-      - run: crates/mac/package/report.sh picture list-light
+      - name: Pictures of every page
         if: always()
-      - run: crates/mac/package/report.sh picture list-dark
+        run: python3 -m venv target/py && target/py/bin/pip -q install pillow==12.0.0 && target/py/bin/python crates/mac/package/sheet.py make ${{ matrix.on == 'macos-26' && 'light' || 'dark' }}
+      - run: python3 crates/mac/package/sheet.py show 0
         if: always()
-      - run: crates/mac/package/report.sh picture list-large
+      - run: python3 crates/mac/package/sheet.py show 1
         if: always()
-      - run: crates/mac/package/report.sh picture list-plain
+      - run: python3 crates/mac/package/sheet.py show 2
+        if: always()
+      - run: python3 crates/mac/package/sheet.py show 3
         if: always()
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

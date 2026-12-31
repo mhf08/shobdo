@@ -3,17 +3,6 @@
 use session::Session;
 use settings::{picks, words, Choices};
 
-/// What a new list of own words says. Nothing in it is a word.
-pub const WORDS_HELP: &str = "\
-# My words. One on each line: English letters, a space, then Bangla.
-# For example, without the # sign:
-#   dhk ঢাকা মেডিকেল
-# Now dhk types ঢাকা মেডিকেল. Without English letters, a word is found by its sound:
-#   রাজশাহী
-# Save with Command + S. It works from the next word on.
-
-";
-
 pub struct Kept {
     /// Where they are saved. Tests have a place of their own.
     key: String,
@@ -41,7 +30,7 @@ impl Kept {
         session.set_learning(choices.remember && !private);
         let words = words::read(&self.key);
         if words != self.words {
-            let own: Vec<_> = words::from_handwriting(&String::from_utf8_lossy(&words)).into_iter().map(|w| (w.typed, w.bangla)).collect();
+            let own: Vec<_> = words::parse(&words).into_iter().map(|w| (w.typed, w.bangla)).collect();
             session.set_own_words(&own);
             self.words = words;
         }
@@ -75,12 +64,6 @@ pub fn is_browser(app: Option<&str>, browsers: &[String]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_new_list_has_no_words() {
-        assert!(words::from_handwriting(WORDS_HELP).is_empty());
-        assert_eq!(words::from_handwriting(&WORDS_HELP.replace("#   ", "")).len(), 2, "its examples must work");
-    }
 
     #[test]
     fn browsers_are_known() {

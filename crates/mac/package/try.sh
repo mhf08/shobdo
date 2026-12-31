@@ -18,6 +18,13 @@ grep -a postinstall /var/log/install.log | grep -v Layouts | cut -d: -f5- | tail
 ls -l@ "/Library/Input Methods"
 spctl --assess --verbose=4 "$app" 2>&1
 
+echo "== What a person sees after installing"
+sleep 5
+pgrep -fl ShobdoWindow || { echo "The Shobdo window did not open."; exit 1; }
+screencapture -x "$shots/installed.png"
+"$shobdo" --enable # the same as "Add it" in the window
+sleep 5
+screencapture -x "$shots/asked.png"
 echo "== Is it a keyboard now?"
 "$shobdo" --register
 if ! "$shobdo" --status; then
@@ -33,7 +40,9 @@ if ! "$shobdo" --status; then
 fi
 
 echo "== Pictures of the list"
-target/debug/examples/look "$shots"
+target/debug/examples/look "$shots" || exit 1
+
+killall "System Settings" ShobdoWindow 2>/dev/null # they would cover the window of the test
 
 echo "== Type"
 # A proper app, because macOS treats a bare program differently.

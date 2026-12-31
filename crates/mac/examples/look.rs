@@ -1,8 +1,17 @@
-//! Pictures of the suggestion list: `look <folder>`.
+//! Pictures of the suggestion list and of every page of the window: `look <folder>`.
+//! Fails if a page of the guide does not fit: the window has no scrolling.
 
 #[cfg(target_os = "macos")]
 #[path = "../src/list.rs"]
 mod list;
+#[cfg(target_os = "macos")]
+#[allow(dead_code)]
+#[path = "../src/sources.rs"]
+mod sources;
+#[cfg(target_os = "macos")]
+#[allow(dead_code)]
+#[path = "../src/window/mod.rs"]
+mod window;
 
 #[cfg(target_os = "macos")]
 fn guard<T>(f: impl FnOnce() -> T) -> Option<T> {
@@ -12,9 +21,8 @@ fn guard<T>(f: impl FnOnce() -> T) -> Option<T> {
 #[cfg(target_os = "macos")]
 fn main() {
     use mac::place::Area;
-    use objc2::{AnyThread, MainThreadMarker};
-    use objc2_app_kit::{NSApplication, NSBitmapImageFileType, NSBitmapImageRep, NSDeviceRGBColorSpace};
-    use objc2_foundation::NSDictionary;
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::NSApplication;
     use settings::{Choices, Theme};
 
     let main = MainThreadMarker::new().unwrap();
@@ -36,19 +44,35 @@ fn main() {
         list.show(session.rows(), session.page(), Area { x: 200.0, y: 400.0, width: 0.0, height: 20.0 }, Choices { theme, large_list, ..Choices::default() });
         session.end();
         let view = list.view();
-        // Twice as many pixels, as on the screens of most Macs.
-        let size = view.bounds().size;
-        let picture = unsafe {
-            NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel(
-                NSBitmapImageRep::alloc(), std::ptr::null_mut(), size.width as isize * 2, size.height as isize * 2, 8, 4, true, false, NSDeviceRGBColorSpace, 0, 0,
-            )
-        }.unwrap();
-        picture.setSize(size);
-        view.cacheDisplayInRect_toBitmapImageRep(view.bounds(), &picture);
-        let png = unsafe { picture.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new()) }.unwrap();
-        std::fs::write(format!("{folder}/list-{name}.png"), png.to_vec()).unwrap();
+        std::fs::write(format!("{folder}/list-{name}.png"), window::png(view)).unwrap();
         println!("list-{name}: {}x{}", view.bounds().size.width, view.bounds().size.height);
     }
+
+    let key = format!("{} look", settings::test_key());
+    let words = [("", "সুন্দরবন"), ("adr", "১২ মিরপুর রোড, ঢাকা"), ("dmc", "ঢাকা মেডিকেল কলেজ"), ("", "রাজশাহী")];
+    settings::words::save(&key, &words.map(|(t, b)| settings::words::OwnWord::new(t, b).unwrap())).unwrap();
+    let ui = window::open(main, &key, window::Page::Settings);
+    let mut fits = true;
+    for (name, theme) in [("light", Theme::Light), ("dark", Theme::Dark)] {
+        ui.look(theme);
+        for page in [window::Page::Settings, window::Page::Words, window::Page::About, window::Page::Welcome] {
+            ui.go_to(page);
+            std::fs::write(format!("{folder}/{name}-{page:?}.png"), window::png(&ui.canvas)).unwrap();
+        }
+        ui.go_to(window::Page::Guide);
+        for (i, (tab, cards)) in window::guide::TABS.iter().enumerate() {
+            ui.open_tab(i);
+            std::fs::write(format!("{folder}/{name}-Guide-{tab}.png"), window::png(&ui.canvas)).unwrap();
+            let end = ui.guide(cards, false);
+            if end > window::HEIGHT - 10.0 {
+                fits = false;
+                println!("the guide page {tab} ends at {end}, which is too low");
+            }
+        }
+    }
+    settings::remove_test(&key);
+    println!("every page fits: {fits}");
+    std::process::exit(!fits as i32);
 }
 
 #[cfg(not(target_os = "macos"))]

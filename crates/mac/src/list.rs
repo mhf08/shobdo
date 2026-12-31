@@ -32,7 +32,7 @@ extern "C" {
     fn CTFontGetBoundingRectsForGlyphs(font: *const c_void, direction: u32, glyphs: *const u16, each: *mut NSRect, count: isize) -> NSRect;
 }
 
-struct Font {
+pub struct Font {
     font: Retained<NSFont>,
 }
 
@@ -51,7 +51,7 @@ impl Font {
     }
 }
 
-struct Fonts {
+pub struct Fonts {
     scale: f64,
     word: Font,
     english: Font,
@@ -85,7 +85,7 @@ impl Fonts {
     }
 }
 
-struct State {
+pub struct State {
     rows: RefCell<Vec<Row>>,
     pages: Cell<(usize, usize)>,
     fonts: RefCell<Rc<Fonts>>,
@@ -99,7 +99,7 @@ define_class!(
     #[thread_kind = MainThreadOnly]
     #[name = "ShobdoList"]
     #[ivars = State]
-    struct Rows;
+    pub struct Rows;
 
     impl Rows {
         /// Count from the top, as on Windows.
@@ -131,8 +131,13 @@ define_class!(
     }
 );
 
-fn rect(x: f64, y: f64, width: f64, height: f64) -> NSRect {
+pub fn rect(x: f64, y: f64, width: f64, height: f64) -> NSRect {
     NSRect::new(NSPoint::new(x, y), NSSize::new(width, height))
+}
+
+pub fn color(c: settings::COLORREF) -> Retained<NSColor> {
+    let part = |shift: u32| (c.0 >> shift & 0xFF) as f64 / 255.0;
+    NSColor::colorWithSRGBRed_green_blue_alpha(part(0), part(8), part(16), 1.0)
 }
 
 /// Without number keys there are no numbers to leave room for.
@@ -141,6 +146,39 @@ fn word_x(rows: &[Row]) -> f64 {
 }
 
 impl Rows {
+    pub fn new(main: MainThreadMarker, on_pick: impl Fn(usize) + 'static) -> Retained<Rows> {
+        let state = State {
+            rows: RefCell::default(),
+            pages: Cell::new((1, 1)),
+            fonts: RefCell::new(Rc::new(Fonts::new(1.0))),
+            colors: Cell::new(LIGHT),
+            on_pick: Rc::new(on_pick),
+        };
+        unsafe { msg_send![super(Rows::alloc(main).set_ivars(state)), initWithFrame: rect(0.0, 0.0, 1.0, 1.0)] }
+    }
+
+    /// Takes new rows and says how large they are.
+    pub fn set(&self, rows: Vec<Row>, pages: (usize, usize), large: bool) -> NSSize {
+        let s = self.ivars();
+        let scale = if large { 1.25 } else { 1.0 };
+        if s.fonts.borrow().scale != scale {
+            s.fonts.replace(Rc::new(Fonts::new(scale)));
+        }
+        let fonts = s.fonts.borrow().clone();
+        let widest = rows.iter().map(|r| fonts.of(r).width(&r.text)).fold(0.0, f64::max);
+        let width = (widest + (word_x(&rows) + DOT) * scale).clamp(134.0 * scale, 520.0 * scale);
+        let height = (ROW * rows.len() as f64 + 2.0 * EDGE + if pages.1 > 1 { FOOTER } else { 0.0 }) * scale;
+        s.rows.replace(rows);
+        s.pages.set(pages);
+        self.setNeedsDisplay(true);
+        NSSize::new(width.ceil(), height)
+    }
+
+    pub fn set_colors(&self, colors: Colors) {
+        self.ivars().colors.set(colors);
+        self.setNeedsDisplay(true);
+    }
+
     fn click(&self, at: NSPoint) {
         let s = self.ivars();
         let scale = s.fonts.borrow().scale;
@@ -157,10 +195,6 @@ impl Rows {
         let s = self.ivars();
         let (rows, fonts, c) = (s.rows.borrow(), s.fonts.borrow().clone(), s.colors.get());
         let (all, px) = (self.bounds().size, |points: f64| points * fonts.scale);
-        let color = |c: settings::COLORREF| {
-            let part = |shift: u32| (c.0 >> shift & 0xFF) as f64 / 255.0;
-            NSColor::colorWithSRGBRed_green_blue_alpha(part(0), part(8), part(16), 1.0)
-        };
         let fill = |area: NSRect, corner: f64, with: settings::COLORREF| {
             color(with).setFill();
             NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(area, corner, corner).fill();
@@ -214,15 +248,7 @@ pub struct List {
 
 impl List {
     pub fn new(main: MainThreadMarker, on_pick: impl Fn(usize) + 'static) -> List {
-        let state = State {
-            rows: RefCell::default(),
-            pages: Cell::new((1, 1)),
-            fonts: RefCell::new(Rc::new(Fonts::new(1.0))),
-            colors: Cell::new(LIGHT),
-            on_pick: Rc::new(on_pick),
-        };
-        let rows = Rows::alloc(main).set_ivars(state);
-        let rows: Retained<Rows> = unsafe { msg_send![super(rows), initWithFrame: rect(0.0, 0.0, 1.0, 1.0)] };
+        let rows = Rows::new(main, on_pick);
         let style = NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel;
         let window = NSPanel::initWithContentRect_styleMask_backing_defer(NSPanel::alloc(main), rect(0.0, 0.0, 1.0, 1.0), style, NSBackingStoreType::Buffered, true);
         unsafe { window.setReleasedWhenClosed(false) };
@@ -249,24 +275,14 @@ impl List {
             return;
         }
         if self.shown_at.get().is_none() {
-            s.colors.set(colors(self.window.mtm(), choices.theme)); // once per word is enough
+            self.rows.set_colors(colors(self.window.mtm(), choices.theme)); // once per word is enough
         }
-        let scale = if choices.large_list { 1.25 } else { 1.0 };
-        if s.fonts.borrow().scale != scale {
-            s.fonts.replace(Rc::new(Fonts::new(scale)));
-        }
-        let fonts = s.fonts.borrow().clone();
-        let widest = rows.iter().map(|r| fonts.of(r).width(&r.text)).fold(0.0, f64::max);
-        let mut width = (widest + (word_x(&rows) + DOT) * scale).clamp(134.0 * scale, 520.0 * scale);
+        let mut size = self.rows.set(rows, pages, choices.large_list);
         if self.shown_at.get().is_some_and(|old| (old.x, old.y) == (word.x, word.y)) {
-            width = width.max(self.window.frame().size.width); // only grow while one word is typed
+            size.width = size.width.max(self.window.frame().size.width); // only grow while one word is typed
         }
-        let height = (ROW * rows.len() as f64 + 2.0 * EDGE + if pages.1 > 1 { FOOTER } else { 0.0 }) * scale;
-        let place = beside(word, width.ceil(), height, screen);
-        s.rows.replace(rows);
-        s.pages.set(pages);
+        let place = beside(word, size.width, size.height, screen);
         self.shown_at.set(Some(word));
-        self.rows.setNeedsDisplay(true);
         self.window.setFrame_display(rect(place.x, place.y, place.width, place.height), true);
         self.window.invalidateShadow();
         self.window.orderFrontRegardless();
@@ -287,7 +303,7 @@ impl List {
 }
 
 /// Light or dark as the Mac is, unless chosen. More contrast when the user asked macOS for it.
-fn colors(main: MainThreadMarker, theme: Theme) -> Colors {
+pub fn colors(main: MainThreadMarker, theme: Theme) -> Colors {
     let dark = match theme {
         Theme::Light => false,
         Theme::Dark => true,

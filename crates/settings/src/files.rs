@@ -18,7 +18,7 @@ pub fn folder(key: &str) -> Option<PathBuf> {
     Some(std::env::temp_dir().join(key.replace('\\', " ")))
 }
 
-pub fn file(key: &str, name: &str) -> Option<PathBuf> {
+fn file(key: &str, name: &str) -> Option<PathBuf> {
     Some(folder(key)?.join(format!("{}.txt", name.to_lowercase())))
 }
 

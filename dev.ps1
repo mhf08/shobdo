@@ -85,7 +85,7 @@ switch ($Job) {
         Test-Limits 'the_file_is_small', 'windows_can_load_it'
         Get-Item $Setup | Get-FileHash | Select-Object Hash, Path
     }
-    'notices' { python -X utf8 tools/notices.py; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
+    'notices' { foreach ($for in 'windows', 'mac') { python -X utf8 tools/notices.py $for; if ($LASTEXITCODE) { exit $LASTEXITCODE } } }
     'install' {
         if (-not (Test-Path $Setup)) { throw 'Run ./dev.ps1 build first.' }
         Invoke-Setup '--quiet'

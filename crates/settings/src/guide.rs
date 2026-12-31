@@ -1,4 +1,4 @@
-//! What the guide says. The tests type every example into the real engine.
+//! What the guide says, on Windows and on a Mac. The tests type every example into the real engine.
 
 pub enum Card {
     /// Heading, width of the first column, rows of (first column, explanation).
@@ -20,14 +20,84 @@ pub enum Look {
 }
 use Look::*;
 
+type Rows = &'static [(&'static str, &'static str)];
+const MAC: bool = cfg!(target_os = "macos");
+
+const FIRST_STEPS: Rows = if MAC {
+    &[
+        ("1", "Click the keyboard sign at the top of the screen and choose Shobdo. The Globe key does it, too."),
+        ("2", "Type a word by its sound. A list opens below it, and its first word is already in your text."),
+        ("3", "Press Space to keep that word and go on."),
+        ("4", "Go back to English in the same way as in step 1."),
+    ]
+} else {
+    &[
+        ("1", "Close Avro if it is running. Otherwise both keyboards react to every key."),
+        ("2", "Press Win and Space until Shobdo is chosen. Press them again to go back to English."),
+        ("3", "Type a word by its sound. A list opens below it, and its first word is already in your text."),
+        ("4", "Press Space to keep that word and go on."),
+    ]
+};
+
+const WHILE_TYPING: Rows = if MAC {
+    &[
+        ("Space Return", "Keep the word and go on"),
+        ("Tab ↓", "Next suggestion, then further pages"),
+        ("Shift+Tab ↑", "Previous suggestion"),
+        ("1 2 3 4", "Put that suggestion in at once"),
+        ("5", "Keep the word in English"),
+        ("Delete", "Remove the last letter you typed"),
+        ("Option+Delete", "Remove the whole word"),
+        ("Esc", "Close the list and keep the word"),
+    ]
+} else {
+    &[
+        ("Space Enter", "Keep the word and go on"),
+        ("Tab ↓", "Next suggestion, then further pages"),
+        ("Shift+Tab ↑", "Previous suggestion"),
+        ("1 2 3 4", "Put that suggestion in at once"),
+        ("5", "Keep the word in English"),
+        ("Backspace", "Remove the last letter you typed"),
+        ("Ctrl+Backspace", "Remove the whole word"),
+        ("Esc", "Close the list and keep the word"),
+    ]
+};
+const ANY_TIME: Rows = if MAC {
+    &[
+        ("Globe", "Switch between Bangla and English"),
+        ("Control ⇧ Space", "Turn the English letters you have selected into Bangla. ⇧ is the Shift key."),
+    ]
+} else {
+    &[
+        ("Ctrl Space", "Switch between Bangla and English"),
+        ("Ctrl Shift Space", "Turn the English letters you have selected into Bangla"),
+    ]
+};
+const PICKS: &str = if MAC {
+    "Pick another suggestion and it comes first the next time. Picks in web browsers are not remembered, because a window there may be private."
+} else {
+    "Pick another suggestion and it comes first the next time."
+};
+const IF_WRONG: Rows = if MAC {
+    &[
+        ("English letters", "Choose Shobdo again at the top of the screen. If that does not help, reopen the app. In password boxes, English is correct."),
+        ("Shobdo is not there", "Open System Settings, Keyboard. Next to Input Sources press Edit, then +, and add Shobdo. If you cannot find it, log out of your Mac and in again."),
+        ("No list", "Some words have only one suggestion. The list also stays away in password boxes."),
+        ("Not the right word", "Look further down the list with Tab and pick it. The next time it comes first."),
+    ]
+} else {
+    &[
+        ("English letters", "Press Ctrl and Space. If that does not help, press Win and Space and choose Shobdo. If that does not help, reopen the app. In password boxes, English is correct."),
+        ("Doubled letters", "Close Avro. Two keyboards are reacting to the same keys."),
+        ("No list", "Some words have only one suggestion. The list also stays away in password boxes."),
+        ("Not the right word", "Look further down the list with Tab and pick it. The next time it comes first."),
+        ("Some older apps", "Shobdo works in 64-bit apps. In a 32-bit app, use English or another keyboard."),
+    ]
+};
+
 pub const TABS: [(&str, &[Card]); 6] = [
     ("Start", &[
-        Card::Rows("First steps", 32, Steps, &[
-            ("1", "Close Avro if it is running. Otherwise both keyboards react to every key."),
-            ("2", "Press Win and Space until Shobdo is chosen. Press them again to go back to English."),
-            ("3", "Type a word by its sound. A list opens below it, and its first word is already in your text."),
-            ("4", "Press Space to keep that word and go on."),
-        ]),
+        Card::Rows("First steps", 32, Steps, FIRST_STEPS),
         Card::Rows("Try it", 170, Typed, &[("ami banglay likhi", "আমি বাংলায় লিখি")]),
         Card::Rows("Good to know", 170, Plain, &[
             ("Moving on", "A click somewhere else, an arrow key or another window also finishes the word. Its letters never get into the next one."),
@@ -35,20 +105,8 @@ pub const TABS: [(&str, &[Card]); 6] = [
         ]),
     ]),
     ("Keys", &[
-        Card::Rows("While you type a word", 170, Keys, &[
-            ("Space Enter", "Keep the word and go on"),
-            ("Tab ↓", "Next suggestion, then further pages"),
-            ("Shift+Tab ↑", "Previous suggestion"),
-            ("1 2 3 4", "Put that suggestion in at once"),
-            ("5", "Keep the word in English"),
-            ("Backspace", "Remove the last letter you typed"),
-            ("Ctrl+Backspace", "Remove the whole word"),
-            ("Esc", "Close the list and keep the word"),
-        ]),
-        Card::Rows("Any time", 170, Keys, &[
-            ("Ctrl Space", "Switch between Bangla and English"),
-            ("Ctrl Shift Space", "Turn the English letters you have selected into Bangla"),
-        ]),
+        Card::Rows("While you type a word", 170, Keys, WHILE_TYPING),
+        Card::Rows("Any time", 170, Keys, ANY_TIME),
         Card::Rows("Mouse", 170, Plain, &[("Click a suggestion", "Put it in")]),
     ]),
     ("Words", &[
@@ -62,7 +120,7 @@ pub const TABS: [(&str, &[Card]); 6] = [
             ("smile", "Some words and faces also offer an emoji."),
         ]),
         Card::Rows("Your own words", 170, Plain, &[
-            ("Your picks", "Pick another suggestion and it comes first the next time."),
+            ("Your picks", PICKS),
             ("My words", "Add names, places and short forms. A few letters can stand for a whole address."),
         ]),
     ]),
@@ -94,13 +152,7 @@ pub const TABS: [(&str, &[Card]); 6] = [
         ]),
     ]),
     ("Help", &[
-        Card::Rows("If something is wrong", 170, Plain, &[
-            ("English letters", "Press Ctrl and Space. If that does not help, press Win and Space and choose Shobdo. If that does not help, reopen the app. In password boxes, English is correct."),
-            ("Doubled letters", "Close Avro. Two keyboards are reacting to the same keys."),
-            ("No list", "Some words have only one suggestion. The list also stays away in password boxes."),
-            ("Not the right word", "Look further down the list with Tab and pick it. The next time it comes first."),
-            ("Some older apps", "Shobdo works in 64-bit apps. In a 32-bit app, use English or another keyboard."),
-        ]),
+        Card::Rows("If something is wrong", 170, Plain, IF_WRONG),
     ]),
 ];
 

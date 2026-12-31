@@ -45,12 +45,13 @@ fn say(what: &str, code: i32) -> bool {
     code == 0
 }
 
-/// Tells macOS about Shobdo and asks for a place in the user's list. macOS may leave that to the user.
+/// Tells macOS about Shobdo.
 pub fn register() -> bool {
     let url = NSBundle::mainBundle().bundleURL();
-    say("registered", unsafe { TISRegisterInputSource(Retained::as_ptr(&url).cast()) }) && enable()
+    say("registered", unsafe { TISRegisterInputSource(Retained::as_ptr(&url).cast()) })
 }
 
+/// Asks for a place in the user's list. macOS lets the user decide.
 pub fn enable() -> bool {
     with_shobdo(|s| say("asked to enable", unsafe { TISEnableInputSource(s) })).unwrap_or_else(|| say("found", -1))
 }
@@ -59,17 +60,24 @@ pub fn select() -> bool {
     with_shobdo(|s| say("selected", unsafe { TISSelectInputSource(s) })).unwrap_or_else(|| say("found", -1))
 }
 
-/// Is it in the user's list?
+unsafe fn is(source: Source, key: *const c_void) -> bool {
+    let value = TISGetInputSourceProperty(source, key);
+    !value.is_null() && CFBooleanGetValue(value) != 0
+}
+
+/// Is it one of the user's keyboards?
+#[allow(dead_code)] // for the window
+pub fn is_enabled() -> bool {
+    with_shobdo(|s| unsafe { is(s, kTISPropertyInputSourceIsEnabled) }).unwrap_or(false)
+}
+
+/// The same, and prints all that macOS knows.
 pub fn status() -> bool {
     with_shobdo(|s| unsafe {
-        let is = |key| {
-            let value = TISGetInputSourceProperty(s, key);
-            !value.is_null() && CFBooleanGetValue(value) != 0
-        };
-        let enabled = is(kTISPropertyInputSourceIsEnabled);
+        let enabled = is(s, kTISPropertyInputSourceIsEnabled);
         println!(
             "found: yes, can be enabled: {}, enabled: {enabled}, can be selected: {}, selected: {}",
-            is(kTISPropertyInputSourceIsEnableCapable), is(kTISPropertyInputSourceIsSelectCapable), is(kTISPropertyInputSourceIsSelected)
+            is(s, kTISPropertyInputSourceIsEnableCapable), is(s, kTISPropertyInputSourceIsSelectCapable), is(s, kTISPropertyInputSourceIsSelected)
         );
         enabled
     })

@@ -5,6 +5,9 @@ app="/Library/Input Methods/Shobdo.app"
 person=$(/usr/bin/stat -f %Su /dev/console)
 [ -z "$person" ] || [ "$person" = root ] && exit 0
 # The version that was running, if any. macOS starts the new one when it is needed.
-/usr/bin/killall Shobdo 2>/dev/null
-/bin/launchctl asuser "$(/usr/bin/id -u "$person")" /usr/bin/sudo -u "$person" "$app/Contents/MacOS/Shobdo" --register
+/usr/bin/killall Shobdo ShobdoWindow 2>/dev/null
+as_person() { /bin/launchctl asuser "$(/usr/bin/id -u "$person")" /usr/bin/sudo -u "$person" "$@"; }
+as_person "$app/Contents/MacOS/Shobdo" --register
+# Its first page says how to go on.
+as_person /usr/bin/open "$app/Contents/Helpers/Shobdo.app"
 exit 0

@@ -16,6 +16,7 @@ use controller::guard;
 fn main() {
     let done = match std::env::args().nth(1).as_deref() {
         Some("--register") => sources::register(),
+        Some("--enable") => sources::enable(),
         Some("--select") => sources::select(),
         Some("--status") => sources::status(),
         _ => {

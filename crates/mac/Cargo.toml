@@ -13,15 +13,23 @@ tell = []
 name = "shobdo-mac"
 path = "src/main.rs"
 
+# The window with the settings, the own words and the guide.
+[[bin]]
+name = "shobdo-window"
+path = "src/shobdo_window.rs"
+
 [dependencies]
 session = { path = "../session" }
 settings = { path = "../settings" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAccessibility", "NSAlert", "NSAppearance", "NSApplication", "NSAttributedString", "NSBezierPath", "NSButton", "NSCell", "NSControl", "NSColor", "NSEvent", "NSFont", "NSGraphics", "NSMenu", "NSMenuItem", "NSPanel", "NSResponder", "NSScreen", "NSStringDrawing", "NSView", "NSWindow", "NSWorkspace", "objc2-core-foundation"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSAttributedString", "NSBundle", "NSDictionary", "NSEnumerator", "NSGeometry", "NSObject", "NSRange", "NSString", "NSURL", "objc2-core-foundation"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAccessibility", "NSAccessibilityConstants", "NSAccessibilityProtocols", "NSAlert", "NSAppearance", "NSApplication", "NSAttributedString", "NSBezierPath", "NSBitmapImageRep", "NSButton", "NSButtonCell", "NSCell", "NSColor", "NSControl", "NSEvent", "NSFont", "NSFontDescriptor", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageRep", "NSMenu", "NSMenuItem", "NSOpenPanel", "NSPanel", "NSParagraphStyle", "NSResponder", "NSRunningApplication", "NSSavePanel", "NSScreen", "NSScrollView", "NSShadow", "NSStringDrawing", "NSTableColumn", "NSTableHeaderView", "NSTableView", "NSText", "NSTextField", "NSTextView", "NSView", "NSWindow", "NSWorkspace", "objc2-core-foundation"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSAttributedString", "NSBundle", "NSData", "NSDictionary", "NSEnumerator", "NSGeometry", "NSIndexSet", "NSNotification", "NSObject", "NSRange", "NSString", "NSURL", "objc2-core-foundation"] }
 objc2-input-method-kit = { version = "0.3", default-features = false, features = ["std", "IMKInputController", "IMKServer", "objc2-app-kit"] }
+
+[dev-dependencies]
+engine = { path = "../engine" }
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 objc2-app-kit = { version = "0.3", default-features = false, features = ["NSBitmapImageRep", "NSImageRep", "NSGraphicsContext", "NSRunningApplication", "NSScrollView", "NSText", "NSTextInputClient", "NSTextInputContext", "NSTextView", "NSTextStorage"] }

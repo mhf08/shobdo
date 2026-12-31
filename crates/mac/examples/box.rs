@@ -20,6 +20,7 @@ unsafe impl objc2::RefEncode for SystemEvent {
 extern "C" {
     fn CGEventCreateKeyboardEvent(source: *const std::ffi::c_void, code: u16, down: bool) -> *const SystemEvent;
     fn CGEventCreateMouseEvent(source: *const std::ffi::c_void, kind: u32, at: objc2_foundation::NSPoint, button: u32) -> *const SystemEvent;
+    fn CGEventSetIntegerValueField(event: *const SystemEvent, field: u32, value: i64);
     fn CGEventSetFlags(event: *const SystemEvent, flags: u64);
     fn CGEventPost(tap: u32, event: *const SystemEvent);
     fn AXIsProcessTrusted() -> u8;
@@ -58,7 +59,9 @@ fn help() -> ! {
             for down in [true, false] {
                 unsafe {
                     let event = if wish.starts_with("click") {
-                        CGEventCreateMouseEvent(std::ptr::null(), if down { 1 } else { 2 }, objc2_foundation::NSPoint::new(a, b), 0)
+                        let event = CGEventCreateMouseEvent(std::ptr::null(), if down { 1 } else { 2 }, objc2_foundation::NSPoint::new(a, b), 0);
+                        CGEventSetIntegerValueField(event, 1, 1); // one click, not a double one
+                        event
                     } else {
                         let event = CGEventCreateKeyboardEvent(std::ptr::null(), a as u16, down);
                         CGEventSetFlags(event, b as u64);
@@ -203,7 +206,7 @@ fn main() {
     let corner = window.frame().origin;
     ask(format!("click {} {}", corner.x + 300.0, top - corner.y - 40.0));
     let clicks = window.firstResponder().is_some_and(|r| Retained::as_ptr(&r).cast::<()>() == Retained::as_ptr(&two).cast::<()>());
-    println!("clicks arrive: {clicks}");
+    println!("clicks arrive: {clicks}; the mouse is at {:?}, the window at {:?}, now in {:?}", NSEvent::mouseLocation(), window.frame(), window.firstResponder().map(|r| r.class().name().to_owned()));
     if !app.isActive() {
         #[allow(deprecated)]
         app.activateIgnoringOtherApps(true);
@@ -222,13 +225,11 @@ fn main() {
         let _ = std::process::Command::new("screencapture").args(["-x", &format!("{path}/list.png")]).status();
     }
     println!("  the word is at {:?}, the screen is {top} high", word);
-    // Where something covers the screen, a click of ours cannot say anything about the list.
-    if clicks {
-        ask(format!("click {} {}", word.origin.x + 50.0, top - word.origin.y + 4.0 + 5.0 + 2.5 * 28.0));
-    }
+    ask(format!("click {} {}", word.origin.x + 50.0, top - word.origin.y + 4.0 + 5.0 + 2.5 * 28.0));
     let clicked = text(&one);
     println!("  click on row 3: {clicked}, unfinished letters: {}, still in front: {}", one.markedRange().length, app.isActive());
-    let list = second != first && after == second && (!clicks || clicked != after && one.markedRange().length == 0);
+    let list = second != first && after == second;
+    let click = clicked != after && one.markedRange().length == 0;
 
     one.setString(&NSString::from_str("ami tumi"));
     one.setSelectedRange(objc2_foundation::NSRange::new(0, 8));
@@ -246,8 +247,9 @@ fn main() {
     write("tumi");
     println!("  and after the next one: {}", text(&one));
     let clean = text(&one) == "আমিতুমি" || text(&one) == "তুমি";
+    println!("click on the list {click}");
     println!("words {good}, list {list}, turned {turned}, clean {clean}");
-    good &= list && turned && clean;
+    good &= list && turned && clean && (click || !clicks);
     println!("{}", if good { "GOOD" } else { "WRONG" });
     std::process::exit(!good as i32);
 }

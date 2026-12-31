@@ -64,27 +64,12 @@ pub fn read(key: &str) -> Vec<u8> {
     store::bytes(key, VALUE, LARGEST)
 }
 
-#[cfg(not(windows))]
-pub fn file(key: &str) -> Option<std::path::PathBuf> {
-    store::file(key, VALUE)
-}
-
 pub fn parse(bytes: &[u8]) -> Vec<OwnWord> {
     from_text(&String::from_utf8_lossy(bytes))
 }
 
 pub fn save(key: &str, words: &[OwnWord]) -> Result<()> {
     store::save_bytes(key, VALUE, to_text(words).as_bytes())
-}
-
-/// A list a person wrote in a text editor: a space may stand in place of the tab, and a word may
-/// have no letters. Lines that start with # are for people.
-pub fn from_handwriting(text: &str) -> Vec<OwnWord> {
-    let tidy = |line: &str| {
-        let line = line.trim();
-        if line.starts_with(|c: char| c.is_ascii_alphabetic()) { line.replacen(char::is_whitespace, "\t", 1) } else { format!("\t{line}") }
-    };
-    from_text(&text.trim_start_matches('\u{FEFF}').lines().filter(|l| !l.trim_start().starts_with('#')).map(|l| tidy(l) + "\n").collect::<String>())
 }
 
 #[cfg(test)]
@@ -112,13 +97,6 @@ mod tests {
         };
         #[cfg(not(windows))]
         std::fs::remove_dir_all(crate::files::folder(&key).unwrap()).unwrap();
-    }
-
-    #[test]
-    fn a_list_written_by_hand() {
-        let words = from_handwriting("\u{FEFF}# dhk ঢাকা\n\ncu চট্টগ্রাম বিশ্ববিদ্যালয়\nadr\t১২ মিরপুর রোড\r\n  রাজশাহী\nhello\n12 ক\n");
-        let words: Vec<_> = words.iter().map(|w| (w.typed.as_str(), w.bangla.as_str())).collect();
-        assert_eq!(words, [("cu", "চট্টগ্রাম বিশ্ববিদ্যাল\u{9DF}"), ("adr", "১২ মিরপুর রোড"), ("", "রাজশাহী"), ("", "12 ক")]);
     }
 
     #[test]

@@ -2,6 +2,7 @@
 
 pub mod choices;
 pub mod keys;
+pub mod my_words;
 pub mod place;
 pub mod typing;
 

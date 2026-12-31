@@ -37,6 +37,13 @@ pub const DARK: Colors = Colors {
     chosen_back: rgb(0x2C443B), chosen_word: rgb(0xEAF1EE),
 };
 
+impl Colors {
+    pub fn is_dark(&self) -> bool {
+        let brightness = |c: COLORREF| (c.0 & 0xFF) * 2 + (c.0 >> 8 & 0xFF) * 5 + (c.0 >> 16 & 0xFF);
+        brightness(self.back) < brightness(self.word)
+    }
+}
+
 #[cfg(windows)]
 pub use of_windows::taskbar_is_light;
 
@@ -83,11 +90,6 @@ mod of_windows {
                 }
                 if is_light(w!("AppsUseLightTheme")) { LIGHT } else { DARK }
             }
-        }
-
-        pub fn is_dark(&self) -> bool {
-            let brightness = |c: COLORREF| (c.0 & 0xFF) * 2 + (c.0 >> 8 & 0xFF) * 5 + (c.0 >> 16 & 0xFF);
-            brightness(self.back) < brightness(self.word)
         }
     }
 }

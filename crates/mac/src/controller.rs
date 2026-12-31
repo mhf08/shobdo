@@ -201,39 +201,9 @@ define_class!(
             guard(|| menu::menu(MainThreadMarker::new()?)).flatten()
         }
 
-        #[unsafe(method(shobdoExact:))]
-        fn exact(&self, _: Option<&AnyObject>) {
-            guard(|| menu::change(|c| c.exact_first = !c.exact_first));
-        }
-
-        #[unsafe(method(shobdoNumbers:))]
-        fn numbers(&self, _: Option<&AnyObject>) {
-            guard(|| menu::change(|c| c.number_keys = !c.number_keys));
-        }
-
-        #[unsafe(method(shobdoLarge:))]
-        fn large(&self, _: Option<&AnyObject>) {
-            guard(|| menu::change(|c| c.large_list = !c.large_list));
-        }
-
-        #[unsafe(method(shobdoTurn:))]
-        fn turn(&self, _: Option<&AnyObject>) {
-            guard(|| menu::change(|c| c.turn = !c.turn));
-        }
-
-        #[unsafe(method(shobdoRemember:))]
-        fn remember(&self, _: Option<&AnyObject>) {
-            guard(|| menu::change(|c| c.remember = !c.remember));
-        }
-
-        #[unsafe(method(shobdoWords:))]
-        fn words(&self, _: Option<&AnyObject>) {
-            guard(menu::open_words);
-        }
-
-        #[unsafe(method(shobdoForget:))]
-        fn forget(&self, _: Option<&AnyObject>) {
-            guard(menu::forget_picks);
+        #[unsafe(method(shobdoWindow:))]
+        fn window(&self, _: Option<&AnyObject>) {
+            guard(menu::open_window);
         }
     }
 );
