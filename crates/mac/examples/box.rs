@@ -203,10 +203,10 @@ fn main() {
     // Do clicks of this test arrive at all? One on the second box must move the caret there.
     let top = objc2_app_kit::NSScreen::screens(main).objectAtIndex(0).frame().size.height;
     window.makeFirstResponder(Some(&one));
-    let corner = window.frame().origin;
-    ask(format!("click {} {}", corner.x + 300.0, top - corner.y - 40.0));
+    let at = window.convertRectToScreen(two.convertRect_toView(two.bounds(), None));
+    ask(format!("click {} {}", at.origin.x + 100.0, top - at.origin.y - at.size.height / 2.0));
     let clicks = window.firstResponder().is_some_and(|r| Retained::as_ptr(&r).cast::<()>() == Retained::as_ptr(&two).cast::<()>());
-    println!("clicks arrive: {clicks}; the mouse is at {:?}, the window at {:?}, now in {:?}", NSEvent::mouseLocation(), window.frame(), window.firstResponder().map(|r| r.class().name().to_owned()));
+    println!("clicks arrive: {clicks}; the mouse is at {:?}, the box at {at:?}", NSEvent::mouseLocation());
     if !app.isActive() {
         #[allow(deprecated)]
         app.activateIgnoringOtherApps(true);
@@ -219,13 +219,19 @@ fn main() {
     let second = text(&one);
     let after = start("bari");
     println!("list: first {first}, key 2 {second}, next time {after}");
-    // The third row, counted from the word: a gap, the edge, two rows and a half.
-    let word = unsafe { one.firstRectForCharacterRange_actualRange(objc2_foundation::NSRange::new(0, 1), std::ptr::null_mut()) };
+    // The third row of the list, wherever macOS says the list is: the edge, two rows and a half.
+    const FIND: &str = r#"ObjC.import("CoreGraphics"); ObjC.bindFunction("CFMakeCollectable", ["id", ["void *"]]);
+        ObjC.deepUnwrap($.CFMakeCollectable($.CGWindowListCopyWindowInfo(1, 0))).filter(w => w.kCGWindowOwnerName == "Shobdo" && w.kCGWindowLayer > 0)
+            .map(w => `${w.kCGWindowBounds.X} ${w.kCGWindowBounds.Y}`)[0]"#;
+    let found = std::process::Command::new("osascript").args(["-l", "JavaScript", "-e", FIND]).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+    let place: Vec<f64> = found.split_whitespace().filter_map(|n| n.parse().ok()).collect();
     if let Some(path) = std::env::args().nth(1) {
         let _ = std::process::Command::new("screencapture").args(["-x", &format!("{path}/list.png")]).status();
     }
-    println!("  the word is at {:?}, the screen is {top} high", word);
-    ask(format!("click {} {}", word.origin.x + 50.0, top - word.origin.y + 4.0 + 5.0 + 2.5 * 28.0));
+    println!("  the list is at {place:?}, counted from the top");
+    if let [x, y] = place[..] {
+        ask(format!("click {} {}", x + 50.0, y + 5.0 + 2.5 * 28.0));
+    }
     let clicked = text(&one);
     println!("  click on row 3: {clicked}, unfinished letters: {}, still in front: {}", one.markedRange().length, app.isActive());
     let list = second != first && after == second;
