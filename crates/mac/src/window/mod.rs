@@ -1056,11 +1056,13 @@ impl Ui {
                         write(heading, Font::Strong, c.word, Area(X, y + 12.0, 300.0, 22.0), Side::Left);
                         let mut row_y = y + 40.0;
                         for ((what, says), height) in rows.iter().zip(heights) {
+                            let mut left = left;
                             match look {
                                 Look::Steps => self.circle(what, X, row_y + (height - 26.0) / 2.0, 26.0),
                                 Look::Plain => write(what, Font::Text, c.soft, Area(X, row_y, first, 28.0), Side::Left),
                                 Look::Keys | Look::Typed => {
-                                    self.keys(&what.split(' ').collect::<Vec<_>>(), X, row_y, *look == Look::Typed);
+                                    let end = self.keys(&what.split(' ').collect::<Vec<_>>(), X, row_y, *look == Look::Typed);
+                                    left = left.max(end + 14.0); // many keys need more room
                                 }
                             }
                             let real = wrapped_height(says, Font::Text, wide);
